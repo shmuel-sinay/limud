@@ -118,6 +118,28 @@ def run_user_code(code, stdin_text="", quiet_input=False, files=None):
     return {"stdout": out, "stderr": err, "code": rc, "ms": int((time.time() - start) * 1000)}
 
 
+def trace_code(code, stdin_text=""):
+    """Runs the code line by line (tracer.py) and returns the steps: line, boxes, output so far."""
+    import limud_pip
+    work = os.path.join(DATA_DIR, "run")
+    os.makedirs(work, exist_ok=True)
+    path = os.path.join(work, "my_code.py")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(code)
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+    env.pop("PYTHONPATH", None); env.pop("PYTHONHOME", None)
+    try:
+        p = subprocess.run([PYTHON_EXE, "-X", "utf8", os.path.join(APP_DIR, "tracer.py"), path, limud_pip.SITE_DIR],
+                           input=stdin_text, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=RUN_TIMEOUT, cwd=work, env=env)
+        lines = p.stdout.strip().splitlines()
+        return json.loads(lines[-1]) if lines else {"steps": [], "error": p.stderr.strip().splitlines()[-1] if p.stderr.strip() else "לא התקבלה תשובה", "out": ""}
+    except subprocess.TimeoutExpired:
+        return {"steps": [], "error": "הקוד רץ יותר מ-%d שניות ונעצר (אולי לולאה שלא נגמרת?)" % RUN_TIMEOUT, "out": ""}
+    except Exception as e:
+        return {"steps": [], "error": "שגיאה פנימית: %s" % e, "out": ""}
+
+
 def install_python_for_user():
     """Copy the bundled Python to %LOCALAPPDATA% and add it to the user PATH (Windows)."""
     if os.name != "nt":
@@ -210,6 +232,8 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception:
                 res["advice"] = []
             return self._json(res)
+        if self.path == "/api/trace":
+            return self._json(trace_code(body.get("code", ""), body.get("stdin", "")))
         if self.path == "/api/check":
             from checker import run_tests
             return self._json(run_tests(body.get("code", ""), body.get("tests") or [], body.get("files") or None, body.get("codeHas") or []))

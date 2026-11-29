@@ -314,6 +314,76 @@
     return c;
   }
 
+  // ---------- 👣 step by step: runs the code line by line and shows the boxes after every line ----------
+  function describeStep(st, prev, lineText) {
+    const parts = [];
+    const pv = prev && prev.func === st.func ? prev.vars : {};
+    const loop = /^\s*for\s+(\w+)\s+in\b/.exec(lineText || "");
+    if (loop) {
+      const n = loop[1];
+      if (st.vars[n] && (!(n in pv) || pv[n][0] !== st.vars[n][0])) {
+        parts.push("הלולאה לקחה את הפריט הבא בתור ושמה אותו בקופסה " + n + ": עכשיו יש בה " + st.vars[n][0] + (n in pv ? " (במקום " + pv[n][0] + ". היא לא מחברת, רק מחליפה)" : ""));
+        parts.push("עכשיו ירוצו השורות המוזזות שמתחת ל-for, ואז נחזור לכאן");
+        return parts;
+      }
+      if (prev) { parts.push("נגמרו הפריטים בתור, ולכן הלולאה נגמרה. ממשיכים לשורה שאחרי הלולאה"); return parts; }
+    }
+    if (/^\s*while\b/.test(lineText || "")) parts.push("בדיקת התנאי של while: אם הוא נכון, נכנסים שוב ללולאה. אם לא, יוצאים ממנה");
+    if (/^\s*(if|elif)\b/.test(lineText || "")) parts.push("בדיקת התנאי. בצעד הבא תראה לאן הקוד הלך: לשורות המוזזות (התנאי נכון) או הלאה (לא נכון)");
+    Object.keys(st.vars).forEach(n => {
+      const [v, kind] = st.vars[n];
+      if (kind === "פונקציה") { if (!(n in pv)) parts.push("נלמדה פונקציה חדשה בשם " + n + " (היא עוד לא רצה, רק נשמרה)"); return; }
+      if (!(n in pv)) parts.push("נוצרה קופסה בשם " + n + ", ובתוכה " + v);
+      else if (pv[n][0] !== v) parts.push("בקופסה " + n + " היה " + pv[n][0] + ", ועכשיו יש " + v);
+    });
+    const before = prev ? prev.out : "";
+    if (st.out.length > before.length) parts.push("על המסך נוסף: " + st.out.slice(before.length).replace(/\n$/, "").replace(/\n/g, " ⏎ "));
+    if (st.ret !== undefined) parts.push("הפונקציה " + st.func + " החזירה: " + st.ret);
+    if (!parts.length) parts.push("שום קופסה לא השתנתה בשורה הזו");
+    return parts;
+  }
+  function traceView(getCode, getStdin) {
+    const box = el("div", "trace"); box.hidden = true;
+    let data = null, k = 0, code = "";
+    function draw() {
+      if (!data) return;
+      if (!data.steps.length) { box.innerHTML = "<div class='fb bad'>" + esc(data.error || "אין צעדים להראות") + "</div>"; return; }
+      const st = data.steps[k], prev = k ? data.steps[k - 1] : null;
+      const lines = code.split("\n").map((t, i) => "<div class='tl" + (i + 1 === st.line ? " cur" : "") + "'><span class='ln'>" + (i + 1) + "</span>" + (i + 1 === st.line ? "▶ " : "  ") + esc(t || " ") + "</div>").join("");
+      const pv = prev && prev.func === st.func ? prev.vars : {};
+      const rows = Object.keys(st.vars).map(n => {
+        const [v, kind] = st.vars[n];
+        const tag = !(n in pv) ? " <span class='new'>חדש</span>" : (pv[n][0] !== v ? " <span class='chg'>השתנה</span>" : "");
+        return "<tr><td class='c'>" + esc(n) + tag + "</td><td class='c' style='white-space:pre-wrap;word-break:break-word'>" + esc(v) + "</td><td>" + esc(kind) + "</td></tr>";
+      }).join("");
+      const last = k === data.steps.length - 1;
+      box.innerHTML = "<div class='trace-head'>👣 צעד " + (k + 1) + " מתוך " + data.steps.length + " · שורה " + st.line + (st.func !== "<module>" ? " (בתוך הפונקציה " + esc(st.func) + ")" : "") + "</div>" +
+        "<div class='trace-code'>" + lines + "</div>" +
+        "<div class='trace-what'><b>מה קרה בשורה הזו:</b><ul>" + describeStep(st, prev, code.split("\n")[st.line - 1]).map(x => "<li>" + esc(x) + "</li>").join("") + "</ul></div>" +
+        "<b>🗃 הקופסאות (משתנים) עכשיו" + (st.func !== "<module>" ? " בתוך הפונקציה" : "") + ":</b>" +
+        (rows ? "<table class='t'><tr><th>שם</th><th>מה בפנים</th><th>סוג</th></tr>" + rows + "</table>" : "<p class='small'>עוד אין קופסאות.</p>") +
+        "<b>🖥 מה על המסך עד עכשיו:</b><div class='out' style='margin-top:4px'>" + (esc(st.out) || "<span class='small'>(עוד כלום)</span>") + "</div>" +
+        (last && data.error ? "<div class='fb bad'>❌ כאן התוכנית נעצרה בשגיאה: " + esc(data.error) + "</div>" : "") +
+        (last && !data.error ? "<div class='small'>✓ זה הצעד האחרון: התוכנית הסתיימה." + (data.truncated ? " (הראינו רק את הצעדים הראשונים)" : "") + "</div>" : "");
+      const row = el("div", "row");
+      const b1 = el("button", "btn", "⏮ הקודם"), b2 = el("button", "btn pri", "הבא ⏭"), b3 = el("button", "btn", "✕ סגור");
+      b1.disabled = k === 0; b2.disabled = last;
+      b1.onclick = () => { k--; draw(); }; b2.onclick = () => { k++; draw(); }; b3.onclick = () => { box.hidden = true; };
+      row.append(b1, b2, b3); box.appendChild(row);
+    }
+    async function start() {
+      if (!server) { box.hidden = false; box.innerHTML = "<div class='fb bad'>צעד אחר צעד עובד רק כשהתוכנה פתוחה דרך START.bat.</div>"; return; }
+      code = getCode(); box.hidden = false; box.textContent = "מכין צעדים…";
+      try { data = await (await fetch("/api/trace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, stdin: getStdin ? getStdin() : "" }) })).json(); }
+      catch (e) { data = { steps: [], error: "החיבור לתוכנה נותק." }; }
+      k = 0; draw();
+    }
+    const btn = el("button", "btn", "👣 צעד אחר צעד");
+    btn.title = "מריץ את הקוד שורה אחרי שורה, ומראה מה יש בכל קופסה אחרי כל שורה";
+    btn.onclick = start;
+    return { box, btn };
+  }
+
   function codeStepWidget(step) {
     const c = el("div", "card");
     if (step.h) c.appendChild(el("h3", "", step.h));
@@ -347,7 +417,9 @@
       run.onclick = async () => { run.disabled = true; out.hidden = false; out.textContent = "מריץ…"; renderOut(out, await runCode(ed.hidden ? step.code : ed.value, stdinBox ? stdinBox.value : "", undefined, false, fbox.get())); run.disabled = false; };
       edit.onclick = () => { ed.hidden = false; view.hidden = true; edit.hidden = true; reset.hidden = false; ed.focus(); };
       reset.onclick = () => { ed.value = step.code; ed.hidden = true; view.hidden = false; edit.hidden = false; reset.hidden = true; };
-      row.appendChild(run); row.appendChild(edit); row.appendChild(reset); c.appendChild(row);
+      const tr = traceView(() => ed.hidden ? step.code : ed.value, () => stdinBox ? stdinBox.value : "");
+      row.appendChild(run); row.appendChild(edit); row.appendChild(reset); row.appendChild(tr.btn); c.appendChild(row);
+      c.appendChild(tr.box);
     }
     c.appendChild(out);
     if (step.after) c.appendChild(el("div", "", step.after));
@@ -381,7 +453,8 @@ function writeWidget(step, opts) {
     const hint = el("button", "btn", "💡 רמז");
     const sol = el("button", "btn", "הראה פתרון"); sol.hidden = true;
     const manual = el("button", "btn", "סמן שעשיתי"); manual.hidden = server;
-    row.append(run, hint, sol, manual); c.appendChild(row);
+    const tr = traceView(() => ed.value, () => stdinBox ? stdinBox.value : (step.tests && step.tests[0] && step.tests[0].stdin) || step.stdin || "");
+    row.append(run, hint, sol, manual, tr.btn); c.appendChild(row); c.appendChild(tr.box);
     const out = el("div", "out"); out.hidden = true; c.appendChild(out);
     const fb = el("div", "fb"); fb.hidden = true; c.appendChild(fb);
     let fails = 0;
@@ -643,7 +716,8 @@ function writeWidget(step, opts) {
     c.appendChild(ed);
     c.appendChild(el("div", "small", "קלט (אם התוכנית משתמשת ב-input, כל שורה כאן היא תשובה אחת):"));
     const sin = el("textarea", "stdin"); c.appendChild(sin);
-    const row = el("div", "row"); const run = el("button", "btn pri run", "הרץ"); row.appendChild(run); c.appendChild(row);
+    const row = el("div", "row"); const run = el("button", "btn pri run", "הרץ"); row.appendChild(run);
+    const tr = traceView(() => ed.value, () => sin.value); row.appendChild(tr.btn); c.appendChild(row); c.appendChild(tr.box);
     const out = el("div", "out"); out.hidden = true; c.appendChild(out);
     run.onclick = async () => { run.disabled = true; out.hidden = false; out.textContent = "מריץ…"; renderOut(out, await runCode(ed.value, sin.value)); run.disabled = false; };
     main.appendChild(c);
