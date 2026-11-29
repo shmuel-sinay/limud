@@ -366,13 +366,16 @@
       const card = el("div", "card tip");
       card.innerHTML = "<h3>בדיקה מקדימה (2 שאלות)</h3><p>אם תענה נכון על שתיהן בניסיון הראשון, תוכל לדלג על השיעור. אם לא, זה סימן שהשיעור בשבילך.</p>";
       body.appendChild(card);
-      let results = [];
+      let results = [], finished = [];
       l.pre.forEach((q, i) => {
         let first = true;
-        body.appendChild(mcWidget(q, {
-          tag: "בדיקה " + (i + 1), onDone: ok => {
+        const opts = {
+          tag: "בדיקה " + (i + 1),
+          onWrong: () => { if (first) { results[i] = false; first = false; } },
+          onDone: ok => {
             if (first) { results[i] = ok; first = false; }
-            if (ok && results.filter(x => x !== undefined).length === l.pre.length) {
+            finished[i] = true;
+            if (finished.filter(Boolean).length === l.pre.length) {
               const all = results.every(Boolean);
               const end = el("div", "card " + (all ? "done-card" : "tip"));
               if (all) {
@@ -389,7 +392,8 @@
               body.appendChild(end); end.scrollIntoView({ behavior: "smooth", block: "center" });
             }
           }
-        }));
+        };
+        body.appendChild(q.t === "predict" ? predictWidget(q, opts) : mcWidget(q, opts));
       });
       return;
     }
