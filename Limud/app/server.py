@@ -40,9 +40,9 @@ def run_user_code(code, stdin_text=""):
     env["PYTHONUTF8"] = "1"
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
+    # No special creation flags: the child shares the START.bat console, so
+    # programs it starts (adb, fastboot) don't pop up extra windows.
     flags = 0
-    if os.name == "nt":
-        flags = 0x08000000  # CREATE_NO_WINDOW
     start = time.time()
     try:
         p = subprocess.run(
