@@ -314,9 +314,15 @@
     const c = el("div", "card");
     c.appendChild(el("div", "quiz-tag w", opts.tag || "תרגיל כתיבה"));
     c.appendChild(el("div", "q", step.q));
+    if (step.tests) {
+      const shown = step.tests.filter(t => !t.hidden);
+      let th = "<b>🧪 מקרי בדיקה</b> (הקוד שלך ייבדק מול " + step.tests.length + " בדיקות" + (shown.length < step.tests.length ? ", חלקן מוסתרות" : "") + "):<table class='t'><tr><th>#</th><th>" + (step.tests[0].call ? "קריאה" : "קלט") + "</th><th>הפלט הצפוי</th></tr>";
+      shown.forEach((t, i) => { th += "<tr><td>" + (i + 1) + "</td><td class='c' style='white-space:pre'>" + esc(t.call || (t.stdin || "(בלי קלט)")) + "</td><td class='c' style='white-space:pre'>" + esc(t.expect) + "</td></tr>"; });
+      c.appendChild(el("div", "", th + "</table>"));
+    }
     const ed = editor(step.start || "", step.rows); c.appendChild(ed);
     let stdinBox = null;
-    if (step.stdin !== undefined) { c.appendChild(el("div", "small", "קלט שיישלח לתוכנית:")); stdinBox = el("textarea", "stdin"); stdinBox.value = step.stdin; c.appendChild(stdinBox); }
+    if (step.stdin !== undefined && !step.tests) { c.appendChild(el("div", "small", "קלט שיישלח לתוכנית:")); stdinBox = el("textarea", "stdin"); stdinBox.value = step.stdin; c.appendChild(stdinBox); }
     const row = el("div", "row");
     const run = el("button", "btn pri run", "הרץ ובדוק");
     const hint = el("button", "btn", "💡 רמז");
@@ -329,6 +335,35 @@
     const finish = (ok) => { opts.onDone && opts.onDone(ok); };
     run.onclick = async () => {
       if (!server) { fb.hidden = false; fb.className = "fb bad"; fb.textContent = "כדי לבדוק אוטומטית צריך לפתוח את התוכנה דרך START.bat. אפשר לראות פתרון ולסמן ידנית."; sol.hidden = false; return; }
+      if (step.tests) {
+        run.disabled = true; out.hidden = false; out.textContent = "מריץ את הבדיקות…";
+        let rows = "", passed = 0, firstFail = null;
+        for (let i = 0; i < step.tests.length; i++) {
+          const t = step.tests[i];
+          const code = ed.value + (t.call ? "\nprint(" + t.call + ")" : "");
+          const res = await runCode(code, t.stdin || "", t.expect);
+          const ok = !res.stderr && norm(res.stdout) === norm(t.expect);
+          if (ok) passed++; else if (!firstFail) firstFail = { t, res, i };
+          const got = res.stderr ? (res.stderr.trim().split("\n").pop()) : res.stdout;
+          rows += "<tr><td>" + (ok ? "✓" : "✗") + " " + (i + 1) + "</td><td class='c' style='white-space:pre'>" + esc(t.hidden && ok ? "(מוסתר)" : (t.call || t.stdin || "(בלי קלט)")) + "</td><td class='c' style='white-space:pre'>" + esc(t.expect) + "</td><td class='c' style='white-space:pre'>" + esc(got) + "</td></tr>";
+        }
+        run.disabled = false;
+        out.hidden = false;
+        out.innerHTML = "<span class='lab'>תוצאות הבדיקות: " + passed + " מתוך " + step.tests.length + " עברו</span>";
+        const problems = [];
+        (step.codeHas || []).forEach(rule => { if (!new RegExp(rule.re, "m").test(ed.value)) problems.push(rule.msg); });
+        fb.hidden = false;
+        let table = "<table class='t' style='direction:rtl'><tr><th>בדיקה</th><th>" + (step.tests[0].call ? "קריאה" : "קלט") + "</th><th>ציפינו</th><th>יצא</th></tr>" + rows + "</table>";
+        if (passed === step.tests.length && !problems.length) { fb.className = "fb good"; fb.innerHTML = "✓ כל הבדיקות עברו! " + (step.why || "") + table; finish(true); }
+        else {
+          fails++; fb.className = "fb bad";
+          let adv = "";
+          if (firstFail && firstFail.res.advice && firstFail.res.advice.length) adv = "<br><b>🧠 בבדיקה " + (firstFail.i + 1) + ":</b><br>" + firstFail.res.advice.map(esc).join("<br>");
+          fb.innerHTML = "✗ " + (passed < step.tests.length ? "עברו " + passed + " מתוך " + step.tests.length + " בדיקות." : "") + (problems.length ? "<br>" + problems.join("<br>") : "") + adv + table;
+          if (fails >= 2) sol.hidden = false;
+        }
+        return;
+      }
       run.disabled = true; out.hidden = false; out.textContent = "מריץ…";
       const res = await runCode(ed.value, stdinBox ? stdinBox.value : (step.stdin || ""), step.expect);
       renderOut(out, res); run.disabled = false;

@@ -234,6 +234,10 @@ def explain_output(code, actual, expected):
         else:
             out.append("💡 אולי ה-print נמצא בתוך תנאי שלא התקיים, או בתוך לולאה שלא רצה אף פעם?")
         return out
+    if al and al[-1].strip() == "None" and e.strip() != "None" and "def " in code:
+        out.append("❓ בסוף הודפס None: הפונקציה לא החזירה ערך.")
+        out.append("💡 כנראה כתבת print בתוך הפונקציה במקום return. הבדיקה קוראת לפונקציה ומדפיסה את מה שהיא מחזירה, ולכן צריך return.")
+        return out
     if a.replace(" ", "") == e.replace(" ", ""):
         out.append("❓ כמעט! ההבדל הוא רק ברווחים.")
         out.append("💡 שים לב: פסיק בתוך print מוסיף רווח לבד. ובתוך מרכאות, כל רווח נספר.")

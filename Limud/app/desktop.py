@@ -592,9 +592,19 @@ class App:
         c = self.card(parent=parent)
         self.label(c, tag, self.f_small, "#b4541a")
         self.rich(c, s["q"])
+        tests = s.get("tests")
+        if tests:
+            shown = [t for t in tests if not t.get("hidden")]
+            col = "קריאה" if tests[0].get("call") else "קלט"
+            self.label(c, "🧪 מקרי בדיקה: הקוד שלך ייבדק מול %d בדיקות%s" % (len(tests), ", חלקן מוסתרות" if len(shown) < len(tests) else ""), self.f_bold)
+            lines = []
+            for i, t in enumerate(shown):
+                inp = t.get("call") or (t.get("stdin") or "(בלי קלט)").replace("\n", " | ")
+                lines.append("%d)  %s:  %s      ←  ציפינו:  %s" % (i + 1, col, inp, t["expect"].replace("\n", " | ")))
+            tv = self._fixed_text(c, "\n".join(lines), "#f3f1ea"); tv.configure(fg=INK); tv.insert("1.0", "\n".join(lines)); tv.configure(state="disabled")
         ed = self.editor(c, s.get("start", ""), s.get("rows"))
         sin = None
-        if "stdin" in s:
+        if "stdin" in s and not tests:
             self.label(c, "קלט שיישלח לתוכנית:", self.f_small, MUTED)
             sin = tk.Text(c, font=self.f_code, height=max(1, s["stdin"].count("\n") + 1), bd=1, relief="solid"); sin.insert("1.0", s["stdin"]); sin.pack(fill="x")
         r = self.row(c)
@@ -623,8 +633,52 @@ class App:
                 fb.configure(text="✗ " + "\n".join(problems), fg=BAD)
                 if fails[0] >= 2: bsol.pack(side="right", padx=4)
 
+        def run_tests():
+            code = ed.get("1.0", "end-1c")
+            results = []
+
+            def one(i):
+                if i >= len(tests):
+                    return finish_tests(code, results)
+                t = tests[i]
+                src = code + ("\nprint(%s)" % t["call"] if t.get("call") else "")
+                self.run_async(src, t.get("stdin", ""), lambda res: (results.append((t, res, src)), one(i + 1)))
+            one(0)
+
+        def finish_tests(code, results):
+            brun.configure(state="normal")
+            passed = 0
+            report, first_fail = [], None
+            for i, (t, res, src) in enumerate(results):
+                ok = not res.get("stderr") and norm(res.get("stdout", "")) == norm(t["expect"])
+                passed += ok
+                got = res["stderr"].strip().splitlines()[-1] if res.get("stderr") else res.get("stdout", "").strip()
+                inp = "(מוסתר)" if t.get("hidden") and ok else (t.get("call") or (t.get("stdin") or "(בלי קלט)").replace("\n", " | "))
+                report.append("%s בדיקה %d: %s  ←  ציפינו: %s  |  יצא: %s" % ("✓" if ok else "✗", i + 1, inp, t["expect"].replace("\n", " | "), got.replace("\n", " | ")))
+                if not ok and first_fail is None: first_fail = (i, t, res, src)
+            box = "\n".join(report)
+            out.configure(state="normal"); out.delete("1.0", "end"); out.insert("end", box)
+            out.configure(height=min(30, box.count("\n") + 1), state="disabled")
+            out.adv.pack_forget()
+            if not out.wrap_frame.winfo_ismapped(): out.wrap_frame.pack(fill="x", pady=4)
+            problems = [plain(r["msg"]) for r in s.get("codeHas", []) if not re.search(r["re"], code, re.M)]
+            if passed == len(tests) and not problems:
+                fb.configure(text="✓ כל %d הבדיקות עברו! %s" % (len(tests), plain(s.get("why", ""))), fg=GOOD); on_done(True)
+            else:
+                fails[0] += 1
+                msg = ["עברו %d מתוך %d בדיקות." % (passed, len(tests))] if passed < len(tests) else []
+                msg += problems
+                if first_fail:
+                    i, t, res, src = first_fail
+                    tips = explain_error(src, res["stderr"]) if res.get("stderr") else explain_output(code, res.get("stdout", ""), t["expect"])
+                    if tips: msg.append("🧠 בבדיקה %d:\n" % (i + 1) + "\n".join(tips))
+                fb.configure(text="✗ " + "\n".join(msg), fg=BAD)
+                if fails[0] >= 2: bsol.pack(side="right", padx=4)
+
         def run():
             brun.configure(state="disabled")
+            if tests:
+                return run_tests()
             self.run_async(ed.get("1.0", "end-1c"), sin.get("1.0", "end-1c") if sin else s.get("stdin", ""), done)
 
         def show_solution():
