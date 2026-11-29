@@ -2,6 +2,8 @@
 # Text of the tasks is the course's; tests and solutions are written to match the course's own checks.
 import json, os, re, subprocess, sys
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cb")
+import tempfile
+SANDBOX = tempfile.mkdtemp(prefix="cb_run_")  # examples that write files (notes.txt) must not write into the repo
 
 
 def W(tag, q, start, tests, solution, hint="", **kw):
@@ -178,7 +180,7 @@ def escape_room():
         steps.append(P("חדר %d · %s" % (i + 1, r["topic"]), q + " מה קוד הדלת?", r["code"], str(r["ans"]), "רמז שהיה עוזר: " + r["hints"][0], stdin="\n".join(str(x) for x in r.get("typed") or [])))
         total += r["ans"]
     for i, l in enumerate(v["locks"]):
-        out = subprocess.run([sys.executable, "-I", "-c", l["code"]], capture_output=True, text=True).stdout.strip()
+        out = subprocess.run(cwd=SANDBOX, args=[sys.executable, "-I", "-c", l["code"]], capture_output=True, text=True).stdout.strip()
         extra = {} if out == str(l["ans"]) else {"nocheck": True}  # the lock asks about the output (e.g. a sum), not the output itself
         steps.append(P("מנעול %d · %s" % (i + 1, l["t"]), l["q"], l["code"], str(l["ans"]), "פתרת את המנעול!", **extra))
     return steps
@@ -194,7 +196,7 @@ def course_summary():
         steps.append({"t": "text", "h": "%s נושא %d · %s" % (t.get("ic", ""), n, t["t"]), "html": "<p><b>%s</b></p><ul>%s</ul>" % (t.get("sub", ""), re.sub(r"</?code>", "", t.get("sum", "")))})
         if t.get("ex"):
             st = {"t": "code", "code": t["ex"], **({"stdin": "16"} if "input(" in t["ex"] else {})}
-            if subprocess.run([sys.executable, "-I", "-c", t["ex"]], input=st.get("stdin", ""), capture_output=True, text=True).returncode:
+            if subprocess.run(cwd=SANDBOX, args=[sys.executable, "-I", "-c", t["ex"]], input=st.get("stdin", ""), capture_output=True, text=True).returncode:
                 st["run"] = False  # a fragment (uses variables defined elsewhere)
             steps.append(st)
         for k in t["tasks"]:
@@ -209,7 +211,7 @@ def course_summary():
                 correct = "\n".join(k["lines"])
                 shuffled = "\n".join(k["lines"][::-1]) + "\n"
                 stdin = "2" if "input(" in correct else ""
-                out = subprocess.run([sys.executable, "-I", "-c", correct], input=stdin, capture_output=True, text=True).stdout
+                out = subprocess.run(cwd=SANDBOX, args=[sys.executable, "-I", "-c", correct], input=stdin, capture_output=True, text=True).stdout
                 steps.append({"t": "write", "tag": tag + " · סידור שורות", "q": k["q"] + " השורות כתובות בעורך בסדר הפוך. סדרי אותן (שימי לב להזחה).", "start": shuffled,
                               "tests": [{"stdin": stdin, "expect": out.strip(), "label": "קלט: " + stdin if stdin else "הפלט"}], "solution": correct + "\n", "hint": k.get("hint", "")})
             else:
