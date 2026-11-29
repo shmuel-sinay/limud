@@ -689,6 +689,11 @@ class App:
         self.label(head, "יחידה %d · %s" % (u["num"], u["title"]), self.f_small, MUTED, BG)
         self.label(head, l["title"], self.f_h1, INK, BG)
         if l.get("goal"): self.label(head, "🎯 " + plain(l["goal"]), self.f_body, MUTED, BG)
+        if l.get("mashal"):
+            mc = self.card("#fff8e6")
+            self.label(mc, "💡 משל", self.f_h, bg="#fff8e6")
+            self.label(mc, plain(l["mashal"][0]), bg="#fff8e6")
+            self.label(mc, "והנמשל: " + plain(l["mashal"][1]), self.f_bold, bg="#fff8e6")
         steps_frame = tk.Frame(self.body, bg=BG); steps_frame.pack(fill="x")
 
         if l.get("pre") and st.get("pre") is None and not st["done"]:

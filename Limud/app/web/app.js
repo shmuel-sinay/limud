@@ -359,6 +359,11 @@
     main.appendChild(el("div", "small", "יחידה " + u.num + " · " + esc(u.title)));
     main.appendChild(el("h1", "", esc(l.title)));
     if (l.goal) main.appendChild(el("p", "sub", "🎯 " + l.goal));
+    if (l.mashal) {
+      const m = el("div", "card", "<h3>💡 משל</h3><p>" + l.mashal[0] + "</p><p><b>והנמשל:</b> " + l.mashal[1] + "</p>");
+      m.style.background = "#fff8e6"; m.style.borderColor = "#f0dca8";
+      main.appendChild(m);
+    }
     const bar = el("div", "bar", "<i></i>"); main.appendChild(bar);
     const body = el("div"); main.appendChild(body);
 
