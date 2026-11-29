@@ -159,7 +159,6 @@ class App:
         self.load()
         self.fs = max(10, int(round((self.P.get("fs") or 17) * 0.72)))
         root.title("לימוד – תכנות מאפס")
-        root.geometry("1200x800")
         root.configure(bg=BG)
         self.f_body = ("Segoe UI", self.fs); self.f_bold = ("Segoe UI", self.fs, "bold")
         self.f_h1 = ("Segoe UI", self.fs + 8, "bold"); self.f_h = ("Segoe UI", self.fs + 2, "bold")
@@ -179,8 +178,11 @@ class App:
         self.nav.tag_configure("small", justify="right", font=self.f_small, foreground=MUTED, spacing3=6)
         self.open_unit = None
         # info panel (bottom) for word / line explanations
-        self.info = tk.Text(root, height=5, font=self.f_body, bg=NOTE_BG, fg=INK, wrap="word", bd=0, padx=12, pady=8)
-        self.info.pack(side="bottom", fill="x")
+        info_wrap = tk.Frame(root, bg=NOTE_BG, highlightbackground=LINE, highlightthickness=1)
+        info_wrap.pack(side="bottom", fill="x")
+        isb = tk.Scrollbar(info_wrap); isb.pack(side="left", fill="y")
+        self.info = tk.Text(info_wrap, height=6, font=self.f_body, bg=NOTE_BG, fg=INK, wrap="word", bd=0, padx=12, pady=8, yscrollcommand=isb.set)
+        self.info.pack(side="left", fill="x", expand=True); isb.config(command=self.info.yview)
         self.info.tag_configure("r", justify="right"); self.info.tag_configure("w", justify="left", font=("Consolas", self.fs + 1, "bold"))
         self.set_info("👆 לחץ על מילה בקוד, או על שורה מוסברת, וההסבר יופיע כאן.")
         # scrollable main area
@@ -268,16 +270,26 @@ class App:
             t.after(ms, _fit)
 
     def rich(self, parent, html, bg=PANEL):
-        t = tk.Text(parent, font=self.f_body, bg=bg, fg=INK, wrap="word", bd=0, highlightthickness=0, height=1, padx=2, cursor="arrow")
-        t.tag_configure("p", justify="right", spacing1=2, spacing3=4)
-        t.tag_configure("h", justify="right", font=self.f_h, spacing1=4, spacing3=4)
-        t.tag_configure("row", justify="right", spacing3=2)
-        t.tag_configure("code", justify="left", font=self.f_code, background="#efece5", lmargin1=8, lmargin2=8)
+        """Paragraphs as Labels: a Label always sizes itself to its text,
+        so nothing gets cut, whatever the font size or screen scaling."""
+        box = tk.Frame(parent, bg=bg); box.pack(fill="x")
+        labels = []
         for kind, text in html_blocks(html):
-            t.insert("end", text + "\n", kind if kind in ("p", "h", "row", "code") else "p")
-        t.delete("end-2c", "end-1c")
-        t.configure(state="disabled"); t.pack(fill="x"); self.fit(t)
-        return t
+            if kind == "code":
+                lb = tk.Label(box, text=text or " ", font=self.f_code, bg="#efece5", fg=INK, justify="left", anchor="w", padx=8)
+                lb.pack(fill="x")
+                continue
+            font = self.f_h if kind == "h" else self.f_body
+            lb = tk.Label(box, text=text, font=font, bg="#f3f1ea" if kind == "row" else bg, fg=INK, justify="right", anchor="e", wraplength=700, padx=4)
+            lb.pack(fill="x", pady=(6 if kind == "h" else 2, 2))
+            labels.append(lb)
+
+        def rewrap(e):
+            w = max(200, e.width - 16)
+            for lb in labels:
+                if int(lb.cget("wraplength")) != w: lb.configure(wraplength=w)
+        box.bind("<Configure>", rewrap)
+        return box
 
     def label(self, parent, text, font=None, fg=INK, bg=PANEL):
         lb = tk.Label(parent, text=text, font=font or self.f_body, fg=fg, bg=bg, justify="right", anchor="e", wraplength=800)
@@ -309,8 +321,20 @@ class App:
         if g.get("ex"): parts.append("דוגמה:\n" + g["ex"])
         self.set_info("\n".join(parts), tok[1][:60])
 
+    def _fixed_text(self, parent, src, bg):
+        """A Text whose height is exactly its number of lines (no wrapping,
+        so no measuring). Long lines get a horizontal scrollbar."""
+        wrap = tk.Frame(parent, bg=bg); wrap.pack(fill="x", pady=4)
+        n = src.count("\n") + 1
+        t = tk.Text(wrap, font=self.f_code, bg=bg, fg=CODE_INK, wrap="none", bd=0, padx=10, pady=8, height=n, cursor="arrow", insertbackground="white")
+        t.pack(fill="x")
+        if max((len(l) for l in src.split("\n")), default=0) > 78:
+            xs = tk.Scrollbar(wrap, orient="horizontal", command=t.xview); xs.pack(fill="x")
+            t.configure(xscrollcommand=xs.set)
+        return t
+
     def code_view(self, parent, src, explain=None):
-        t = tk.Text(parent, font=self.f_code, bg=CODE_BG, fg=CODE_INK, wrap="char", bd=0, padx=10, pady=8, height=1, insertbackground="white", cursor="arrow")
+        t = self._fixed_text(parent, src, CODE_BG)
         for k, col in TOKEN_COLORS.items(): t.tag_configure("c_" + k, foreground=col)
         t.tag_configure("sel_tok", background="#5a5320")
         for i, tok in enumerate(tokenize(src)):
@@ -322,11 +346,11 @@ class App:
             t.tag_bind(tag, "<Button-1>", lambda e, tk_=tok, tg=tag: (t.tag_remove("sel_tok", "1.0", "end"), t.tag_add("sel_tok", tg + ".first", tg + ".last"), self.show_gloss(tk_, explain)))
             t.tag_bind(tag, "<Enter>", lambda e: t.configure(cursor="hand2"))
             t.tag_bind(tag, "<Leave>", lambda e: t.configure(cursor="arrow"))
-        t.configure(state="disabled"); t.pack(fill="x", pady=4); self.fit(t)
+        t.configure(state="disabled")
         return t
 
     def lines_view(self, parent, src, notes):
-        t = tk.Text(parent, font=self.f_code, bg=CODE_BG, fg=CODE_INK, wrap="char", bd=0, padx=10, pady=8, height=1, cursor="arrow")
+        t = self._fixed_text(parent, src, CODE_BG)
         t.tag_configure("sel_ln", background="#5a5320")
         for i, line in enumerate(src.split("\n")):
             n = (notes or {}).get(str(i + 1))
@@ -336,7 +360,7 @@ class App:
                 t.tag_bind(tag, "<Button-1>", lambda e, tg=tag, nn=n, k=i: (t.tag_remove("sel_ln", "1.0", "end"), t.tag_add("sel_ln", tg + ".first", tg + ".last"), self.set_info(plain(nn), "שורה %d" % (k + 1))))
                 t.tag_bind(tag, "<Enter>", lambda e: t.configure(cursor="hand2"))
                 t.tag_bind(tag, "<Leave>", lambda e: t.configure(cursor="arrow"))
-        t.configure(state="disabled"); t.pack(fill="x", pady=4); self.fit(t)
+        t.configure(state="disabled")
         return t
 
     def editor(self, parent, value, rows=None):
@@ -357,9 +381,16 @@ class App:
         return t
 
     def output_box(self, parent):
-        t = tk.Text(parent, font=self.f_code, bg=OUT_BG, fg="#e8e8e8", wrap="char", bd=0, padx=10, pady=8, height=1)
+        """Output area: program output (LTR, fixed height = lines) + a separate
+        Hebrew explanation label. Hidden until the first run."""
+        wrap = tk.Frame(parent, bg=PANEL)
+        t = tk.Text(wrap, font=self.f_code, bg=OUT_BG, fg="#e8e8e8", wrap="none", bd=0, padx=10, pady=8, height=1)
         t.tag_configure("err", foreground="#ff8a80"); t.tag_configure("meta", foreground="#8b93a1")
-        t.tag_configure("adv", foreground="#ffd866", justify="right", font=self.f_body, spacing1=3)
+        t.pack(fill="x")
+        xs = tk.Scrollbar(wrap, orient="horizontal", command=t.xview); t.configure(xscrollcommand=xs.set)
+        adv = tk.Label(wrap, text="", font=self.f_body, bg="#fff3c4", fg=INK, justify="right", anchor="e", padx=10, pady=6, wraplength=700)
+        adv.bind("<Configure>", lambda e: adv.configure(wraplength=max(200, e.width - 24)))
+        t.wrap_frame, t.xs, t.adv = wrap, xs, adv
         return t
 
     def show_output(self, box, res, src=None):
@@ -370,14 +401,18 @@ class App:
         code = res.get("code", 0)
         if code is not None and code >= 0:
             box.insert("end", "exit code: %d %s" % (code, "= הצלחה" if code == 0 else "= הייתה שגיאה"), "meta")
-        if src is not None and res.get("stderr"):
-            lines = explain_error(src, res["stderr"])
-            if lines:
-                box.insert("end", "\n\n🧠 מה קרה כאן:\n", "adv")
-                box.insert("end", "\n".join(lines), "adv")
-        box.configure(state="disabled")
-        if not box.winfo_ismapped(): box.pack(fill="x", pady=4)
-        self.fit(box)
+        text = box.get("1.0", "end-1c")
+        box.configure(height=min(30, text.count("\n") + 1), state="disabled")
+        if max((len(l) for l in text.split("\n")), default=0) > 78:
+            box.xs.pack(fill="x", after=box)
+        else:
+            box.xs.pack_forget()
+        lines = explain_error(src, res["stderr"]) if (src is not None and res.get("stderr")) else []
+        if lines:
+            box.adv.configure(text="🧠 מה קרה כאן:\n" + "\n".join(lines)); box.adv.pack(fill="x", pady=(4, 0))
+        else:
+            box.adv.pack_forget()
+        if not box.wrap_frame.winfo_ismapped(): box.wrap_frame.pack(fill="x", pady=4)
 
     def run_async(self, code, stdin, done):
         """Runs code in a background thread; the result is handed back to the
@@ -605,7 +640,7 @@ class App:
                 def edit():
                     if state["ed"] is None:
                         state["ed"] = self.editor(c, s["code"]); state["ed"].pack_forget()
-                    view.pack_forget(); state["ed"].pack(fill="x", pady=4, before=r); state["ed"].focus_set()
+                    view.master.pack_forget(); state["ed"].pack(fill="x", pady=4, before=r); state["ed"].focus_set()
                 brun = self.button(r, "▶ הרץ", run, True)
                 self.button(r, "✎ שנה את הקוד ונסה", edit)
         if s.get("after"): self.rich(c, s["after"])
@@ -805,9 +840,21 @@ class App:
 
 
 def main():
+    # Sharp text on Windows screens with scaling (125%/150%): tell Windows we
+    # handle DPI ourselves, otherwise it stretches the window and blurs it.
+    if os.name == "nt":
+        try:
+            import ctypes
+            try:
+                ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            except Exception:
+                ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
     root = tk.Tk()
     try:
-        root.tk.call("tk", "scaling", root.winfo_fpixels("1i") / 72.0)
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        root.geometry("%dx%d+%d+%d" % (int(sw * 0.9), int(sh * 0.85), int(sw * 0.05), int(sh * 0.04)))
     except tk.TclError:
         pass
     App(root)
