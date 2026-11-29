@@ -40,7 +40,7 @@ QUIZ = {"mc", "predict", "write"}
 def want_text(t):
     """What a test case expects, in words (exact output, or text that must / must not appear)."""
     if "has" not in t and "hasnot" not in t:
-        return t.get("expect", "")
+        return t.get("expect", "") or "(כלום, לא מודפס)"
     parts = []
     if t.get("has"): parts.append("צריך להופיע: " + ", ".join(t["has"]))
     if t.get("hasnot"): parts.append("לא צריך להופיע: " + ", ".join(t["hasnot"]))
@@ -817,8 +817,45 @@ class App:
                     self.mc_widget(steps_frame, q, False, lambda ok, k=i: pre_done(k, ok), "בדיקה %d" % (i + 1))
             return
 
-        steps = l["steps"]
+        def lesson_end(frame):
+            end = self.card(GOOD_SOFT, frame)
+            self.label(end, "🎉 סיימת את השיעור!", self.f_h, bg=GOOD_SOFT)
+            if l.get("summary"): self.rich(end, l["summary"], GOOD_SOFT)
+            r = self.row(end, GOOD_SOFT)
+            self.button(r, "לשיעור הבא ←", lambda: self.go_next(lid), True)
+            if not st["done"]:
+                st["done"] = True; self.save(); self.refresh_nav(("l", lid))
+        self.mount_steps(steps_frame, lid, l["steps"], st, lesson_end)
 
+        # the same topic explained differently (CodeBloom, unit 16): optional, folded, never blocks the lesson
+        for xid in l.get("extra", []):
+            f2 = self.find(xid)
+            if not f2: continue
+            xl, xst = f2[1], self.st(xid)
+            box = self.card("#f4f8f6")
+            head = tk.Frame(box, bg="#f4f8f6"); head.pack(fill="x")
+            inner = tk.Frame(box, bg="#f4f8f6")
+            shown = [False]
+
+            def toggle(inner=inner, shown=shown, xid=xid, xl=xl, xst=xst):
+                if shown[0]:
+                    inner.pack_forget(); shown[0] = False; return
+                inner.pack(fill="x"); shown[0] = True
+                if not inner.winfo_children():
+                    self.label(inner, "זה לא חובה, והשיעור שלך כבר נחשב גם בלי זה. התשובות כאן נשמרות בשיעור %s." % xid, self.f_small, MUTED, "#f4f8f6")
+                    xframe = tk.Frame(inner, bg="#f4f8f6"); xframe.pack(fill="x")
+
+                    def x_end(frame, xst=xst):
+                        c = self.card(GOOD_SOFT, frame)
+                        self.label(c, "סיימת גם את ההסבר הנוסף 👏", self.f_h, bg=GOOD_SOFT)
+                        if not xst["done"]:
+                            xst["done"] = True; self.save(); self.refresh_nav(("l", lid))
+                    self.mount_steps(xframe, xid, xl["steps"], xst, x_end)
+            self.button(head, "📚 רוצה הסבר נוסף? אותו נושא בקורס של CodeBloom: %s%s ▾" % (xl["title"], " ✓" if xst["done"] else ""), toggle)
+
+    def mount_steps(self, steps_frame, lid, steps, st, on_end):
+        """Shows the steps one after another: each question must be answered before the next steps appear.
+        on_end(frame) draws what comes after the last step."""
         def render():
             for ch in steps_frame.winfo_children(): ch.destroy()
             for i, s in enumerate(steps):
@@ -845,13 +882,7 @@ class App:
                     elif s["t"] == "predict": self.predict_widget(steps_frame, s, answered, on_done, lambda k=key: (self.add_review(lid, k), self.save()))
                     else: self.write_widget(steps_frame, s, answered, on_done, ("תרגיל כתיבה · " + s["tag"]) if s.get("tag") else "תרגיל כתיבה")
                     if not answered: return
-            end = self.card(GOOD_SOFT, steps_frame)
-            self.label(end, "🎉 סיימת את השיעור!", self.f_h, bg=GOOD_SOFT)
-            if l.get("summary"): self.rich(end, l["summary"], GOOD_SOFT)
-            r = self.row(end, GOOD_SOFT)
-            self.button(r, "לשיעור הבא ←", lambda: self.go_next(lid), True)
-            if not st["done"]:
-                st["done"] = True; self.save(); self.refresh_nav(("l", lid))
+            on_end(steps_frame)
         render()
 
     def go_next(self, lid):

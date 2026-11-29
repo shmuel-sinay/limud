@@ -2,7 +2,7 @@
 window.UNITS = window.UNITS || [];
 window.UNITS.push({
  "num": 16,
- "title": "הקורס של CodeBloom: \"פייתון בעידן ה-AI\"",
+ "title": "[רשות] הקורס של CodeBloom: \"פייתון בעידן ה-AI\"",
  "lessons": [
   {
    "id": "16.1",

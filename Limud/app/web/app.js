@@ -329,7 +329,7 @@
 
   // What a test case expects, in words (exact output, or text that must / must not appear)
 function wantText(t) {
-  if (!t.has && !t.hasnot) return t.expect;
+  if (!t.has && !t.hasnot) return t.expect === "" ? "(כלום, לא מודפס)" : t.expect;
   const parts = [];
   if (t.has && t.has.length) parts.push("צריך להופיע: " + t.has.join(", "));
   if (t.hasnot && t.hasnot.length) parts.push("לא צריך להופיע: " + t.hasnot.join(", "));
@@ -470,9 +470,45 @@ function writeWidget(step, opts) {
       return;
     }
 
-    const steps = l.steps;
+    mountSteps(body, id, l.steps, st, bar, () => {
+      const end = el("div", "card done-card");
+      end.innerHTML = "<h3>🎉 סיימת את השיעור!</h3>" + (l.summary ? "<div style='text-align:start'>" + l.summary + "</div>" : "");
+      const r = el("div", "row"); r.style.justifyContent = "center";
+      const nxt = el("button", "btn pri", "לשיעור הבא ←");
+      nxt.onclick = () => { st.done = true; save(); goNext(id); };
+      r.appendChild(nxt); end.appendChild(r);
+      if (!st.done) { st.done = true; save(); renderSide(id); }
+      return end;
+    });
+    // the same topic explained differently (CodeBloom, unit 16): optional, folded, never blocks the lesson
+    (l.extra || []).forEach(xid => {
+      const f2 = findLesson(xid); if (!f2) return;
+      const xl = f2.l, xst = lessonState(xid);
+      const box = el("div", "card extra");
+      const head = el("button", "btn extra-head", "📚 רוצה הסבר נוסף? אותו נושא בקורס של CodeBloom: " + esc(xl.title) + (xst.done ? " ✓" : "") + " ▾");
+      const inner = el("div"); inner.hidden = true;
+      head.onclick = () => {
+        inner.hidden = !inner.hidden;
+        if (!inner.hidden && !inner.childNodes.length) {
+          inner.appendChild(el("div", "small", "זה לא חובה, והשיעור שלך כבר נחשב גם בלי זה. התשובות כאן נשמרות בשיעור " + xid + "."));
+          const xbody = el("div"); inner.appendChild(xbody);
+          mountSteps(xbody, xid, xl.steps, xst, null, () => {
+            if (!xst.done) { xst.done = true; save(); renderSide(id); }
+            return el("div", "card done-card", "<h3>סיימת גם את ההסבר הנוסף 👏</h3>");
+          });
+        }
+      };
+      box.append(head, inner); main.appendChild(box);
+    });
+    window.scrollTo(0, 0);
+  }
+
+  // Shows a lesson's steps one after another: each question must be answered before the next steps appear.
+  // onEnd() returns the card shown after the last step.
+  function mountSteps(body, id, steps, st, bar, onEnd) {
     const quizIdx = steps.map((s, i) => QUIZ.has(s.t) ? i : -1).filter(i => i >= 0);
     function updateBar() {
+      if (!bar) return;
       const answered = quizIdx.filter(i => st.ans[i]).length;
       $("i", bar).style.width = (quizIdx.length ? Math.round(100 * answered / quizIdx.length) : 100) + "%";
     }
@@ -484,14 +520,7 @@ function writeWidget(step, opts) {
         if (QUIZ.has(s.t) && !st.ans[i]) { updateBar(); return; }
       }
       updateBar();
-      // end of lesson
-      const end = el("div", "card done-card");
-      end.innerHTML = "<h3>🎉 סיימת את השיעור!</h3>" + (l.summary ? "<div style='text-align:start'>" + l.summary + "</div>" : "");
-      const r = el("div", "row"); r.style.justifyContent = "center";
-      const nxt = el("button", "btn pri", "לשיעור הבא ←");
-      nxt.onclick = () => { st.done = true; save(); goNext(id); };
-      r.appendChild(nxt); end.appendChild(r); body.appendChild(end);
-      if (!st.done) { st.done = true; save(); renderSide(id); }
+      body.appendChild(onEnd());
     }
     function stepWidget(s, i) {
       const key = String(i);
@@ -512,7 +541,6 @@ function writeWidget(step, opts) {
       return el("div", "card", "?");
     }
     renderUpTo();
-    window.scrollTo(0, 0);
   }
 
   function goNext(id) {

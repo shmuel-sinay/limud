@@ -137,3 +137,5 @@ input.search{width:100%;padding:8px 12px;font-size:16px;border:1px solid var(--l
 }
 
 .fname{font-family:var(--mono);font-weight:700;margin:8px 0 2px;direction:ltr;text-align:left;color:var(--accent)}
+.card.extra{background:#f4f8f6;border-style:dashed}
+.btn.extra-head{width:100%;text-align:start;font-weight:700;white-space:normal}

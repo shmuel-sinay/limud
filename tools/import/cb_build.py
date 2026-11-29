@@ -65,6 +65,6 @@ for i, slug in enumerate(ORDER):
 
 if missing:
     print("MISSING SOLUTIONS:", missing, file=sys.stderr)
-unit = {"num": 16, "title": "הקורס של CodeBloom: \"פייתון בעידן ה-AI\"", "lessons": lessons}
+unit = {"num": 16, "title": "[רשות] הקורס של CodeBloom: \"פייתון בעידן ה-AI\"", "lessons": lessons}
 out = "// תוכן מתוך course.codebloom.co.il, מופץ ברשות בעלי האתר, בחינם ובקוד פתוח. נוצר אוטומטית (tools/import).\nwindow.UNITS = window.UNITS || [];\nwindow.UNITS.push(" + json.dumps(unit, ensure_ascii=False, indent=1) + ");\n"
 open(sys.argv[1], "w", encoding="utf-8").write(out)

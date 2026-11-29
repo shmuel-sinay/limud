@@ -6,9 +6,11 @@
   var D = window.DEEPEN || {};
   var PB = window.PRACTICE_B || {};
   var PC = window.PRACTICE_C || {};
+  var CB = window.CB_LINKS || {};
   (window.UNITS || []).forEach(function (u) {
     u.lessons.forEach(function (l) {
       if (M[l.id]) l.mashal = M[l.id];
+      if (CB[l.id]) l.extra = CB[l.id];
       if (P[l.id] && !l._practiceMerged) {
         l.steps = l.steps.concat(P[l.id]);
         l._practiceMerged = true;
