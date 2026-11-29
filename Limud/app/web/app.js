@@ -1,0 +1,549 @@
+/* Limud – main app (runs offline, no libraries) */
+(function () {
+  "use strict";
+  const UNITS = window.UNITS || [];
+  const MAP = window.COURSE_MAP || [];
+  const GL = window.GLOSSARY || {};
+  const $ = (s, el) => (el || document).querySelector(s);
+  const main = $("#main"), side = $("#side"), pop = $("#pop");
+
+  // ---------- state ----------
+  let P = { lessons: {}, review: [], playground: "", last: null, fs: 17 };
+  let server = false;
+  let saveTimer = null;
+
+  function lessonState(id) {
+    if (!P.lessons[id]) P.lessons[id] = { done: false, ans: {}, pre: null };
+    return P.lessons[id];
+  }
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const data = JSON.stringify(P);
+      try { localStorage.setItem("limud", data); } catch (e) {}
+      if (server) fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, body: data }).catch(() => {});
+    }, 250);
+  }
+  async function load() {
+    let local = null;
+    try { local = JSON.parse(localStorage.getItem("limud") || "null"); } catch (e) {}
+    try {
+      const r = await fetch("/api/ping");
+      if (r.ok) { server = true; const j = await r.json(); setStatus(true, "פייתון " + j.python + " מחובר"); }
+    } catch (e) { server = false; }
+    if (!server) setStatus(false, "מצב קריאה בלבד (הפעל דרך START.bat)");
+    if (server) {
+      try { const r = await fetch("/api/progress"); const j = await r.json(); if (j && j.lessons) local = j; } catch (e) {}
+    }
+    if (local && local.lessons) P = Object.assign(P, local);
+    applyFont();
+  }
+  function setStatus(on, txt) {
+    const s = $("#status"); s.className = "status " + (on ? "on" : "off"); $(".txt", s).textContent = txt;
+  }
+  function applyFont() { document.documentElement.style.setProperty("--fs", (P.fs || 17) + "px"); }
+
+  // ---------- helpers ----------
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  function allLessons() { const a = []; UNITS.forEach(u => u.lessons.forEach(l => a.push({ u, l }))); return a; }
+  function findLesson(id) { return allLessons().find(x => x.l.id === id); }
+  function norm(s) { return String(s).replace(/\r/g, "").split("\n").map(x => x.replace(/\s+$/, "")).join("\n").trim(); }
+
+  async function runCode(code, stdin) {
+    if (!server) return { stdout: "", stderr: "אין חיבור לפייתון. כדי להריץ קוד, פתח את התוכנה דרך הקובץ START.bat", code: -2 };
+    try {
+      const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, stdin: stdin || "" }) });
+      return await r.json();
+    } catch (e) { return { stdout: "", stderr: "החיבור לתוכנה נותק. האם חלון START.bat עדיין פתוח?", code: -2 }; }
+  }
+  function renderOut(box, res) {
+    box.hidden = false;
+    let h = '<span class="lab">פלט (מה שהתוכנית הדפיסה):</span>';
+    const lines = s => s.replace(/\n$/, "").split("\n").map(x => '<span class="line">' + (esc(x) || "&nbsp;") + "</span>").join("");
+    if (res.stdout) h += lines(res.stdout);
+    if (res.stderr) h += '<span class="err">' + lines(res.stderr) + "</span>";
+    if (!res.stdout && !res.stderr) h += '<span class="meta">(התוכנית רצה ולא הדפיסה כלום)</span>';
+    if (res.code !== undefined && res.code >= 0) h += '<span class="meta line">קוד יציאה (exit code): ' + res.code + (res.code === 0 ? " = הצלחה" : " = הייתה שגיאה") + "</span>";
+    box.innerHTML = h;
+  }
+
+  // ---------- tokenizer / clickable code ----------
+  const KW = new Set("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield".split(" "));
+  const BI = new Set("print input len range str int float bool list dict set tuple type open sorted sum min max abs round enumerate zip isinstance exit".split(" "));
+  function tokenize(src) {
+    const re = /(#[^\n]*)|([rRbBfF]{0,2}(?:"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'))|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][A-Za-z0-9_]*)|(==|!=|<=|>=|\+=|-=|\*=|\/\/|\*\*|->|[-+*\/%=<>()\[\]{}:,.;@])|(\s+)|([^\s])/g;
+    const out = []; let m;
+    while ((m = re.exec(src))) {
+      if (m[1]) out.push({ t: "c", v: m[1] });
+      else if (m[2]) out.push({ t: "s", v: m[2] });
+      else if (m[3]) out.push({ t: "n", v: m[3] });
+      else if (m[4]) out.push({ t: KW.has(m[4]) ? "k" : BI.has(m[4]) ? "b" : "id", v: m[4] });
+      else if (m[5]) out.push({ t: "o", v: m[5] });
+      else if (m[6]) out.push({ t: "ws", v: m[6] });
+      else out.push({ t: "x", v: m[7] });
+    }
+    // mark identifiers followed by "(" as function calls, and after "." as attributes
+    for (let i = 0; i < out.length; i++) {
+      if (out[i].t === "id") {
+        let j = i + 1; while (out[j] && out[j].t === "ws") j++;
+        if (out[j] && out[j].v === "(") out[i].call = true;
+        let k = i - 1; if (out[k] && out[k].v === ".") out[i].attr = true;
+      }
+    }
+    return out;
+  }
+  function codeView(src, explain) {
+    const pre = el("div", "code");
+    tokenize(src).forEach(tk => {
+      if (tk.t === "ws") { pre.appendChild(document.createTextNode(tk.v)); return; }
+      const s = el("span", "tk " + (tk.t === "id" ? (tk.call ? "f" : "") : tk.t));
+      s.textContent = tk.v;
+      s.addEventListener("click", ev => { ev.stopPropagation(); showTokenInfo(s, tk, explain || {}); });
+      pre.appendChild(s);
+    });
+    return pre;
+  }
+  function linesView(src, notes) {
+    const wrap = el("div");
+    const pre = el("div", "code");
+    const note = el("div", "linenote"); note.hidden = true;
+    src.split("\n").forEach((line, i) => {
+      const s = el("span", "ln"); s.textContent = line || " ";
+      const n = notes && (notes[i + 1] || notes[String(i + 1)]);
+      if (n) s.addEventListener("click", () => {
+        pre.querySelectorAll(".ln.sel").forEach(x => x.classList.remove("sel"));
+        s.classList.add("sel"); note.hidden = false; note.innerHTML = "<b>שורה " + (i + 1) + ":</b> " + n;
+      }); else s.style.cursor = "default";
+      pre.appendChild(s);
+    });
+    wrap.appendChild(pre); wrap.appendChild(note);
+    return wrap;
+  }
+  function glossEntryFor(tk, explain) {
+    const v = tk.v;
+    if (explain[v]) return typeof explain[v] === "string" ? { what: explain[v] } : explain[v];
+    if (tk.t === "s") {
+      if (/^[fF]/.test(v)) return GL["__fstring"];
+      if (/^[bB]/.test(v)) return GL["__bytes"];
+      return GL["__string"];
+    }
+    if (tk.t === "n") return GL["__number"];
+    if (tk.t === "c") return GL["__comment"];
+    if (GL[v]) return GL[v];
+    if (tk.attr && GL["." + v]) return GL["." + v];
+    if (tk.t === "id") return tk.call ? GL["__userfunc"] : GL["__name"];
+    return null;
+  }
+  function showTokenInfo(span, tk, explain) {
+    document.querySelectorAll(".tk.sel").forEach(x => x.classList.remove("sel"));
+    span.classList.add("sel");
+    const g = glossEntryFor(tk, explain);
+    let h = '<button class="x" aria-label="סגור">×</button><div class="w">' + esc(tk.v.length > 40 ? tk.v.slice(0, 40) + "…" : tk.v) + "</div>";
+    if (!g) h += "<div>אין עדיין הסבר לסימן הזה.</div>";
+    else {
+      if (g.say) h += '<div class="say">מבטאים: ' + esc(g.say) + "</div>";
+      if (g.lit) h += '<div class="lit">תרגום מילולי: <b>' + esc(g.lit) + "</b></div>";
+      if (g.what) h += "<div>" + g.what + "</div>";
+      if (g.ex) h += '<div class="ex">' + esc(g.ex) + "</div>";
+    }
+    pop.innerHTML = h; pop.hidden = false;
+    const r = span.getBoundingClientRect();
+    const w = Math.min(380, window.innerWidth - 24);
+    let left = r.left + window.scrollX; if (left + w > window.innerWidth - 12) left = window.innerWidth - w - 12; if (left < 12) left = 12;
+    pop.style.left = left + "px"; pop.style.top = (r.bottom + window.scrollY + 6) + "px"; pop.style.width = w + "px";
+    $(".x", pop).onclick = hidePop;
+  }
+  function hidePop() { pop.hidden = true; document.querySelectorAll(".tk.sel").forEach(x => x.classList.remove("sel")); }
+  document.addEventListener("click", e => { if (!pop.contains(e.target)) hidePop(); });
+
+  function editor(value, rows) {
+    const t = el("textarea", "ed"); t.value = value || ""; t.spellcheck = false; t.rows = rows || Math.max(4, (value || "").split("\n").length + 1);
+    t.setAttribute("dir", "ltr"); t.setAttribute("autocomplete", "off"); t.setAttribute("autocapitalize", "off");
+    t.addEventListener("keydown", e => {
+      if (e.key === "Tab") { e.preventDefault(); insert(t, "    "); }
+      else if (e.key === "Enter") {
+        e.preventDefault();
+        const before = t.value.slice(0, t.selectionStart); const line = before.split("\n").pop();
+        let ind = (line.match(/^\s*/) || [""])[0]; if (/:\s*$/.test(line)) ind += "    ";
+        insert(t, "\n" + ind);
+      }
+    });
+    return t;
+  }
+  function insert(t, s) { const a = t.selectionStart, b = t.selectionEnd; t.value = t.value.slice(0, a) + s + t.value.slice(b); t.selectionStart = t.selectionEnd = a + s.length; t.dispatchEvent(new Event("input")); }
+
+  // ---------- sidebar ----------
+  function renderSide(curId) {
+    const reviewN = (P.review || []).length;
+    let h = '<a href="#/map" class="' + (curId === "map" ? "cur" : "") + '"><span class="mark">🗺</span>מפת הקורס והתוכנית</a>';
+    h += '<a href="#/review" class="' + (curId === "review" ? "cur" : "") + '"><span class="mark">↺</span>חזרה על טעויות' + (reviewN ? '<span class="badge">' + reviewN + "</span>" : "") + "</a>";
+    h += '<a href="#/play" class="' + (curId === "play" ? "cur" : "") + '"><span class="mark">⌨</span>מגרש משחקים (קוד חופשי)</a>';
+    h += '<a href="#/glossary" class="' + (curId === "glossary" ? "cur" : "") + '"><span class="mark">א</span>מילון מונחים</a>';
+    h += '<a href="#/settings" class="' + (curId === "settings" ? "cur" : "") + '"><span class="mark">⚙</span>הגדרות והתקנת פייתון</a>';
+    UNITS.forEach(u => {
+      const done = u.lessons.filter(l => lessonState(l.id).done).length;
+      h += '<div class="unit"><div class="unit-title">יחידה ' + u.num + ": " + esc(u.title) + "<small>" + done + "/" + u.lessons.length + "</small></div>";
+      u.lessons.forEach(l => {
+        const st = lessonState(l.id);
+        h += '<a href="#/l/' + l.id + '" class="' + (st.done ? "done " : "") + (curId === l.id ? "cur" : "") + '"><span class="mark">' + (st.done ? "✓" : "○") + "</span>" + esc(l.title) + "</a>";
+      });
+      h += "</div>";
+    });
+    side.innerHTML = h;
+  }
+
+  // ---------- quiz widgets ----------
+  function addReview(lid, key) {
+    P.review = P.review || [];
+    if (!P.review.some(r => r.l === lid && r.k === key)) P.review.push({ l: lid, k: key });
+  }
+  function removeReview(lid, key) { P.review = (P.review || []).filter(r => !(r.l === lid && r.k === key)); }
+
+  function mcWidget(step, opts) {
+    // opts: {answered, onDone(correct), tag}
+    const c = el("div", "card");
+    c.appendChild(el("div", "quiz-tag" + (opts.tagClass ? " " + opts.tagClass : ""), opts.tag || "שאלה"));
+    c.appendChild(el("div", "q", step.q));
+    if (step.code) c.appendChild(codeView(step.code, step.explain));
+    const box = el("div", "opts"); c.appendChild(box);
+    const fb = el("div", "fb"); fb.hidden = true;
+    const buttons = step.opts.map((o, i) => {
+      const b = el("button", "opt", o);
+      b.onclick = () => {
+        const ok = i === step.a;
+        b.classList.add(ok ? "good" : "bad");
+        fb.hidden = false; fb.className = "fb " + (ok ? "good" : "bad");
+        if (ok) {
+          buttons.forEach(x => x.disabled = true);
+          fb.innerHTML = "✓ נכון! " + (step.why || "");
+        } else {
+          b.disabled = true;
+          const specific = step.wrong && step.wrong[i];
+          fb.innerHTML = "✗ לא בדיוק. " + (specific || "נסה שוב.");
+        }
+        opts.onDone && opts.onDone(ok, i);
+      };
+      box.appendChild(b); return b;
+    });
+    if (opts.answered) { buttons[step.a].classList.add("good"); buttons.forEach(x => x.disabled = true); fb.hidden = false; fb.className = "fb good"; fb.innerHTML = "✓ " + (step.why || "נענה."); }
+    c.appendChild(fb);
+    return c;
+  }
+
+  function predictWidget(step, opts) {
+    const c = el("div", "card");
+    c.appendChild(el("div", "quiz-tag", opts.tag || "מה יופיע על המסך?"));
+    c.appendChild(el("div", "q", step.q || "קרא את הקוד וכתוב בדיוק מה יופיע על המסך כשנריץ אותו:"));
+    c.appendChild(codeView(step.code, step.explain));
+    const multi = String(step.answer).includes("\n");
+    const inp = multi ? el("textarea", "ans") : el("input", "ans");
+    inp.setAttribute("dir", "auto"); inp.placeholder = multi ? "כל שורה של פלט בשורה נפרדת" : "הפלט שיופיע";
+    c.appendChild(inp);
+    const row = el("div", "row"); const chk = el("button", "btn pri", "בדוק"); const reveal = el("button", "btn", "הראה תשובה"); reveal.hidden = true;
+    row.appendChild(chk); row.appendChild(reveal); c.appendChild(row);
+    const fb = el("div", "fb"); fb.hidden = true; c.appendChild(fb);
+    let tries = 0;
+    const done = (ok) => { inp.disabled = true; chk.disabled = true; reveal.hidden = true; opts.onDone && opts.onDone(ok); };
+    chk.onclick = () => {
+      const ok = norm(inp.value) === norm(step.answer) || (step.alt || []).some(a => norm(inp.value) === norm(a));
+      tries++; fb.hidden = false;
+      if (ok) { fb.className = "fb good"; fb.innerHTML = "✓ מדויק! " + (step.why || ""); done(true); }
+      else {
+        fb.className = "fb bad"; fb.innerHTML = "✗ לא בדיוק. " + (tries >= 1 ? "שים לב לכל תו, לרווחים ולשורות. " : "") + (step.hint ? "<br>רמז: " + step.hint : "");
+        if (tries >= 2) reveal.hidden = false;
+        opts.onWrong && opts.onWrong();
+      }
+    };
+    reveal.onclick = () => {
+      fb.className = "fb bad"; fb.innerHTML = "התשובה:<div class='out'>" + esc(step.answer) + "</div>" + (step.why || "") + "<br><small>השאלה נכנסה לתור החזרה.</small>";
+      inp.value = step.answer; done(false);
+    };
+    if (opts.answered) { inp.value = step.answer; fb.hidden = false; fb.className = "fb good"; fb.innerHTML = "✓ " + (step.why || ""); inp.disabled = true; chk.disabled = true; }
+    return c;
+  }
+
+  function codeStepWidget(step) {
+    const c = el("div", "card");
+    if (step.h) c.appendChild(el("h3", "", step.h));
+    if (step.html) c.appendChild(el("div", "", step.html));
+    if (step.lang === "lines") {
+      c.appendChild(el("div", "hint-click", "👆 לחץ על כל שורה כדי לראות מה היא אומרת"));
+      c.appendChild(linesView(step.code, step.notes));
+      if (step.after) c.appendChild(el("div", "", step.after));
+      return c;
+    }
+    if (step.lang === "text") {
+      const pre = el("div", "code"); pre.textContent = step.code; c.appendChild(pre);
+      if (step.after) c.appendChild(el("div", "", step.after));
+      return c;
+    }
+    c.appendChild(el("div", "hint-click", "👆 לחץ על כל מילה או סימן בקוד כדי לראות מה הוא אומר"));
+    let view = codeView(step.code, step.explain); c.appendChild(view);
+    const ed = editor(step.code); ed.hidden = true; c.appendChild(ed);
+    let stdinBox = null;
+    if (step.stdin !== undefined) {
+      c.appendChild(el("div", "small", "מה שתקליד במקלדת לתוכנית (קלט):"));
+      stdinBox = el("textarea", "stdin"); stdinBox.value = step.stdin; c.appendChild(stdinBox);
+    }
+    const out = el("div", "out"); out.hidden = true;
+    if (step.run !== false) {
+      const row = el("div", "row");
+      const run = el("button", "btn pri run", "הרץ");
+      const edit = el("button", "btn", "✎ שנה את הקוד ונסה");
+      const reset = el("button", "btn", "↺ החזר למקור"); reset.hidden = true;
+      run.onclick = async () => { run.disabled = true; out.hidden = false; out.textContent = "מריץ…"; renderOut(out, await runCode(ed.hidden ? step.code : ed.value, stdinBox ? stdinBox.value : "")); run.disabled = false; };
+      edit.onclick = () => { ed.hidden = false; view.hidden = true; edit.hidden = true; reset.hidden = false; ed.focus(); };
+      reset.onclick = () => { ed.value = step.code; ed.hidden = true; view.hidden = false; edit.hidden = false; reset.hidden = true; };
+      row.appendChild(run); row.appendChild(edit); row.appendChild(reset); c.appendChild(row);
+    }
+    c.appendChild(out);
+    if (step.after) c.appendChild(el("div", "", step.after));
+    return c;
+  }
+
+  function writeWidget(step, opts) {
+    const c = el("div", "card");
+    c.appendChild(el("div", "quiz-tag w", opts.tag || "תרגיל כתיבה"));
+    c.appendChild(el("div", "q", step.q));
+    const ed = editor(step.start || "", step.rows); c.appendChild(ed);
+    let stdinBox = null;
+    if (step.stdin !== undefined) { c.appendChild(el("div", "small", "קלט שיישלח לתוכנית:")); stdinBox = el("textarea", "stdin"); stdinBox.value = step.stdin; c.appendChild(stdinBox); }
+    const row = el("div", "row");
+    const run = el("button", "btn pri run", "הרץ ובדוק");
+    const hint = el("button", "btn", "💡 רמז");
+    const sol = el("button", "btn", "הראה פתרון"); sol.hidden = true;
+    const manual = el("button", "btn", "סמן שעשיתי"); manual.hidden = server;
+    row.append(run, hint, sol, manual); c.appendChild(row);
+    const out = el("div", "out"); out.hidden = true; c.appendChild(out);
+    const fb = el("div", "fb"); fb.hidden = true; c.appendChild(fb);
+    let fails = 0;
+    const finish = (ok) => { opts.onDone && opts.onDone(ok); };
+    run.onclick = async () => {
+      if (!server) { fb.hidden = false; fb.className = "fb bad"; fb.textContent = "כדי לבדוק אוטומטית צריך לפתוח את התוכנה דרך START.bat. אפשר לראות פתרון ולסמן ידנית."; sol.hidden = false; return; }
+      run.disabled = true; out.hidden = false; out.textContent = "מריץ…";
+      const res = await runCode(ed.value, stdinBox ? stdinBox.value : (step.stdin || ""));
+      renderOut(out, res); run.disabled = false;
+      const problems = [];
+      if (step.expect !== undefined && norm(res.stdout) !== norm(step.expect)) problems.push("הפלט עוד לא בדיוק מה שביקשנו.");
+      (step.codeHas || []).forEach(rule => { if (!new RegExp(rule.re, "m").test(ed.value)) problems.push(rule.msg); });
+      (step.outHas || []).forEach(rule => { if (!new RegExp(rule.re, "m").test(res.stdout)) problems.push(rule.msg); });
+      if (res.stderr && !step.allowError) problems.unshift("התוכנית נעצרה עם שגיאה. קרא את השורה האחרונה של השגיאה.");
+      fb.hidden = false;
+      if (!problems.length) { fb.className = "fb good"; fb.innerHTML = "✓ מצוין! עובד. " + (step.why || ""); finish(true); }
+      else { fails++; fb.className = "fb bad"; fb.innerHTML = "✗ " + problems.join("<br>") + (step.expect !== undefined ? "<br><small>הפלט שצריך לצאת:</small><div class='out'>" + esc(step.expect) + "</div>" : ""); if (fails >= 2) sol.hidden = false; }
+    };
+    hint.onclick = () => { fb.hidden = false; fb.className = "fb"; fb.style.background = "#fff8d6"; fb.innerHTML = "💡 " + (step.hint || "קרא שוב את ההסבר שמעל."); };
+    sol.onclick = () => { ed.value = step.solution || ""; fb.hidden = false; fb.className = "fb"; fb.style.background = "#fff8d6"; fb.innerHTML = "זה פתרון אפשרי. הרץ אותו, ואחר כך נסה לכתוב אותו שוב בעצמך בלי להסתכל."; manual.hidden = false; };
+    manual.onclick = () => finish(true);
+    if (opts.answered) { ed.value = step.solution || ed.value; fb.hidden = false; fb.className = "fb good"; fb.innerHTML = "✓ בוצע."; }
+    return c;
+  }
+
+  const QUIZ = new Set(["mc", "predict", "write"]);
+
+  // ---------- lesson view ----------
+  function renderLesson(id) {
+    const f = findLesson(id); if (!f) return renderMap();
+    const { u, l } = f; const st = lessonState(id);
+    P.last = id; save(); renderSide(id);
+    main.innerHTML = "";
+    main.appendChild(el("div", "small", "יחידה " + u.num + " · " + esc(u.title)));
+    main.appendChild(el("h1", "", esc(l.title)));
+    if (l.goal) main.appendChild(el("p", "sub", "🎯 " + l.goal));
+    const bar = el("div", "bar", "<i></i>"); main.appendChild(bar);
+    const body = el("div"); main.appendChild(body);
+
+    // pre-check (skip test)
+    if (l.pre && l.pre.length && st.pre === null && !st.done) {
+      const card = el("div", "card tip");
+      card.innerHTML = "<h3>בדיקה מקדימה (2 שאלות)</h3><p>אם תענה נכון על שתיהן בניסיון הראשון, תוכל לדלג על השיעור. אם לא, זה סימן שהשיעור בשבילך.</p>";
+      body.appendChild(card);
+      let results = [];
+      l.pre.forEach((q, i) => {
+        let first = true;
+        body.appendChild(mcWidget(q, {
+          tag: "בדיקה " + (i + 1), onDone: ok => {
+            if (first) { results[i] = ok; first = false; }
+            if (ok && results.filter(x => x !== undefined).length === l.pre.length) {
+              const all = results.every(Boolean);
+              const end = el("div", "card " + (all ? "done-card" : "tip"));
+              if (all) {
+                end.innerHTML = "<h3>יפה! עברת את הבדיקה.</h3><p>אתה יכול לדלג, או ללמוד בכל זאת כדי לחזק.</p>";
+                const r = el("div", "row"); r.style.justifyContent = "center";
+                const skip = el("button", "btn pri", "דלג לשיעור הבא"); const learn = el("button", "btn", "אלמד בכל זאת");
+                skip.onclick = () => { st.pre = "pass"; st.done = true; st.skipped = true; save(); goNext(id); };
+                learn.onclick = () => { st.pre = "pass"; save(); renderLesson(id); };
+                r.append(skip, learn); end.appendChild(r);
+              } else {
+                end.innerHTML = "<h3>מצוין, עכשיו אנחנו יודעים מה ללמוד.</h3>";
+                const b = el("button", "btn pri", "התחל את השיעור"); b.onclick = () => { st.pre = "fail"; save(); renderLesson(id); }; end.appendChild(b);
+              }
+              body.appendChild(end); end.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+          }
+        }));
+      });
+      return;
+    }
+
+    const steps = l.steps;
+    const quizIdx = steps.map((s, i) => QUIZ.has(s.t) ? i : -1).filter(i => i >= 0);
+    function updateBar() {
+      const answered = quizIdx.filter(i => st.ans[i]).length;
+      $("i", bar).style.width = (quizIdx.length ? Math.round(100 * answered / quizIdx.length) : 100) + "%";
+    }
+    function renderUpTo() {
+      body.innerHTML = "";
+      for (let i = 0; i < steps.length; i++) {
+        const s = steps[i];
+        body.appendChild(stepWidget(s, i));
+        if (QUIZ.has(s.t) && !st.ans[i]) { updateBar(); return; }
+      }
+      updateBar();
+      // end of lesson
+      const end = el("div", "card done-card");
+      end.innerHTML = "<h3>🎉 סיימת את השיעור!</h3>" + (l.summary ? "<div style='text-align:start'>" + l.summary + "</div>" : "");
+      const r = el("div", "row"); r.style.justifyContent = "center";
+      const nxt = el("button", "btn pri", "לשיעור הבא ←");
+      nxt.onclick = () => { st.done = true; save(); goNext(id); };
+      r.appendChild(nxt); end.appendChild(r); body.appendChild(end);
+      if (!st.done) { st.done = true; save(); renderSide(id); }
+    }
+    function stepWidget(s, i) {
+      const key = String(i);
+      if (s.t === "text") { const c = el("div", "card"); if (s.h) c.appendChild(el("h3", "", s.h)); c.appendChild(el("div", "", s.html)); return c; }
+      if (s.t === "tip") return el("div", "card tip", s.html);
+      if (s.t === "warn") return el("div", "card warnbox", s.html);
+      if (s.t === "code") return codeStepWidget(s);
+      const onDone = (ok) => {
+        if (!ok) addReview(id, key);
+        if (ok || s.t !== "mc") {
+          if (!st.ans[i]) { st.ans[i] = true; save(); setTimeout(() => { const y = window.scrollY; renderUpTo(); window.scrollTo(0, y); }, ok ? 700 : 1200); }
+        }
+        if (!ok && s.t === "mc") save();
+      };
+      if (s.t === "mc") return mcWidget(s, { answered: !!st.ans[i], onDone });
+      if (s.t === "predict") return predictWidget(s, { answered: !!st.ans[i], onDone, onWrong: () => { addReview(id, key); save(); } });
+      if (s.t === "write") return writeWidget(s, { answered: !!st.ans[i], onDone });
+      return el("div", "card", "?");
+    }
+    renderUpTo();
+    window.scrollTo(0, 0);
+  }
+
+  function goNext(id) {
+    const a = allLessons(); const i = a.findIndex(x => x.l.id === id);
+    if (i >= 0 && i + 1 < a.length) location.hash = "#/l/" + a[i + 1].l.id; else location.hash = "#/map";
+  }
+
+  // ---------- other pages ----------
+  function renderMap() {
+    renderSide("map");
+    const all = allLessons(); const doneN = all.filter(x => lessonState(x.l.id).done).length;
+    let h = "<h1>מפת הקורס</h1><p class='sub'>המטרה: להבין מה קורה במחשב, בקוד ובמכשיר, כך שתוכל לקרוא קוד, לנהל את ה-AI ולתקן לבד כשצריך.</p>";
+    h += "<div class='bar'><i style='width:" + Math.round(100 * doneN / Math.max(1, all.length)) + "%'></i></div>";
+    h += "<p>הושלמו <b>" + doneN + "</b> מתוך <b>" + all.length + "</b> שיעורים זמינים.</p>";
+    const next = all.find(x => !lessonState(x.l.id).done);
+    if (next) h += "<div class='card tip'><h3>להמשיך מאיפה שעצרת</h3><p>" + esc(next.l.title) + "</p><a class='btn pri' href='#/l/" + next.l.id + "' style='text-decoration:none;display:inline-block'>המשך ←</a></div>";
+    h += "<h2>היחידות</h2>";
+    MAP.forEach(m => {
+      const u = UNITS.find(x => x.num === m.num);
+      h += "<div class='card map-unit" + (u ? "" : " locked") + "'><div class='num'>" + m.num + "</div><div><h3>" + esc(m.title) + (u ? "" : " <span class='small'>(בהכנה)</span>") + "</h3><p>" + m.desc + "</p>" +
+        (u ? "<p class='small'>" + u.lessons.length + " שיעורים · " + u.lessons.filter(l => lessonState(l.id).done).length + " הושלמו</p>" : "") + "</div></div>";
+    });
+    h += "<h2>איך עובדים עם התוכנה</h2><div class='card'><ul>" +
+      "<li><b>לחץ על כל מילה בקוד</b>: תקבל איך מבטאים אותה, תרגום מילולי ומה היא עושה.</li>" +
+      "<li><b>▶ הרץ</b>: הקוד רץ באמת, בפייתון שנמצא בתוך התוכנה.</li>" +
+      "<li><b>✎ שנה ונסה</b>: הדרך הכי טובה ללמוד היא לשנות משהו ולראות מה קורה. אי אפשר לקלקל כלום.</li>" +
+      "<li>אי אפשר להתקדם לפני שעונים נכון. שאלה שטעית בה נכנסת ל<b>חזרה על טעויות</b>.</li>" +
+      "<li>ההתקדמות נשמרת אוטומטית.</li></ul></div>";
+    main.innerHTML = h; window.scrollTo(0, 0);
+  }
+
+  function renderReview() {
+    renderSide("review");
+    main.innerHTML = "<h1>חזרה על טעויות</h1><p class='sub'>כאן מופיעות שאלות שטעית בהן. כשתענה נכון, השאלה יוצאת מהרשימה.</p>";
+    const list = (P.review || []).slice();
+    if (!list.length) { main.appendChild(el("div", "card done-card", "<h3>אין כרגע מה לחזור עליו 👍</h3>")); return; }
+    list.forEach(r => {
+      const f = findLesson(r.l); if (!f) return;
+      const s = f.l.steps[Number(r.k)]; if (!s) return;
+      main.appendChild(el("div", "small", "משיעור: " + esc(f.l.title)));
+      const onDone = ok => { if (ok) { removeReview(r.l, r.k); save(); renderSide("review"); } };
+      if (s.t === "mc") main.appendChild(mcWidget(s, { onDone, tag: "חזרה" }));
+      else if (s.t === "predict") main.appendChild(predictWidget(s, { onDone, tag: "חזרה" }));
+      else if (s.t === "write") main.appendChild(writeWidget(s, { onDone, tag: "חזרה" }));
+    });
+  }
+
+  function renderPlay() {
+    renderSide("play");
+    main.innerHTML = "<h1>מגרש משחקים</h1><p class='sub'>כאן כותבים כל קוד שרוצים ומריצים אותו. אי אפשר לקלקל כלום, אז תתנסה.</p>";
+    const c = el("div", "card");
+    const ed = editor(P.playground || '# כתוב כאן קוד ולחץ "הרץ"\nprint("שלום")\n', 14);
+    ed.addEventListener("input", () => { P.playground = ed.value; save(); });
+    c.appendChild(ed);
+    c.appendChild(el("div", "small", "קלט (אם התוכנית משתמשת ב-input, כל שורה כאן היא תשובה אחת):"));
+    const sin = el("textarea", "stdin"); c.appendChild(sin);
+    const row = el("div", "row"); const run = el("button", "btn pri run", "הרץ"); row.appendChild(run); c.appendChild(row);
+    const out = el("div", "out"); out.hidden = true; c.appendChild(out);
+    run.onclick = async () => { run.disabled = true; out.hidden = false; out.textContent = "מריץ…"; renderOut(out, await runCode(ed.value, sin.value)); run.disabled = false; };
+    main.appendChild(c);
+    main.appendChild(el("div", "card tip", "💡 טיפ: הוסף <span class='c'>print(...)</span> באמצע הקוד כדי לראות מה יש בתוך פתק (משתנה) בכל רגע. מתכנתים אמיתיים עושים את זה כל הזמן."));
+  }
+
+  function renderGlossary() {
+    renderSide("glossary");
+    main.innerHTML = "<h1>מילון מונחים</h1><p class='sub'>כל מילה שמופיעה בקורס, עם הגייה ותרגום מילולי.</p>";
+    const s = el("input", "search"); s.placeholder = "חפש (בעברית או באנגלית)…"; main.appendChild(s);
+    const list = el("div"); main.appendChild(list);
+    const keys = Object.keys(GL).filter(k => !k.startsWith("__")).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    const draw = () => {
+      const q = s.value.trim().toLowerCase();
+      list.innerHTML = keys.filter(k => { const g = GL[k]; return !q || k.toLowerCase().includes(q) || (g.lit || "").includes(q) || (g.what || "").toLowerCase().includes(q) || (g.say || "").includes(q); })
+        .map(k => { const g = GL[k]; return "<div class='gl-item'><span class='w'>" + esc(k) + "</span>" + (g.say ? " <span class='small'>(" + esc(g.say) + ")</span>" : "") + (g.lit ? " = <b>" + esc(g.lit) + "</b>" : "") + "<div>" + (g.what || "") + "</div></div>"; }).join("");
+    };
+    s.oninput = draw; draw();
+  }
+
+  function renderSettings() {
+    renderSide("settings");
+    main.innerHTML = "<h1>הגדרות</h1>";
+    const c1 = el("div", "card");
+    c1.innerHTML = "<h3>התקנת פייתון במחשב (אופליין)</h3><p>התוכנה כבר כוללת פייתון ולא צריך להתקין כלום כדי ללמוד בה. הכפתור הזה מעתיק את הפייתון למחשב ומוסיף אותו ל-PATH, כדי שתוכל לכתוב <span class='c'>python</span> בכל חלון CMD ולהריץ גם קבצים משלך מחוץ לתוכנה.</p>";
+    const b = el("button", "btn pri", "התקן פייתון במחשב"); const o = el("div", "out"); o.hidden = true;
+    b.onclick = async () => {
+      if (!server) { o.hidden = false; o.textContent = "צריך לפתוח את התוכנה דרך START.bat"; return; }
+      b.disabled = true; o.hidden = false; o.textContent = "מתקין…";
+      try { const r = await fetch("/api/install-python", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); const j = await r.json(); o.textContent = j.msg; } catch (e) { o.textContent = "שגיאה: " + e; }
+      b.disabled = false;
+    };
+    c1.append(b, o); main.appendChild(c1);
+    const c2 = el("div", "card"); c2.innerHTML = "<h3>גודל טקסט</h3>";
+    const r = el("div", "row");
+    [15, 17, 19, 21].forEach(n => { const x = el("button", "btn" + ((P.fs || 17) === n ? " pri" : ""), n === 15 ? "קטן" : n === 17 ? "רגיל" : n === 19 ? "גדול" : "גדול מאוד"); x.onclick = () => { P.fs = n; applyFont(); save(); renderSettings(); }; r.appendChild(x); });
+    c2.appendChild(r); main.appendChild(c2);
+    const c3 = el("div", "card warnbox"); c3.innerHTML = "<h3>איפוס התקדמות</h3><p>מוחק את כל ההתקדמות ומתחיל מהתחלה.</p>";
+    const rb = el("button", "btn", "אפס הכול"); rb.onclick = () => { if (confirm("למחוק את כל ההתקדמות?")) { P = { lessons: {}, review: [], playground: "", last: null, fs: P.fs }; save(); renderMap(); } };
+    c3.appendChild(rb); main.appendChild(c3);
+  }
+
+  // ---------- router ----------
+  function route() {
+    hidePop(); side.classList.remove("open");
+    const h = location.hash || "";
+    let m;
+    if ((m = h.match(/^#\/l\/(.+)$/))) return renderLesson(decodeURIComponent(m[1]));
+    if (h === "#/review") return renderReview();
+    if (h === "#/play") return renderPlay();
+    if (h === "#/glossary") return renderGlossary();
+    if (h === "#/settings") return renderSettings();
+    return renderMap();
+  }
+  $("#menuBtn").onclick = () => side.classList.toggle("open");
+  window.addEventListener("hashchange", route);
+  load().then(() => {
+    if (!location.hash && P.last) location.hash = "#/l/" + P.last; else route();
+  });
+})();
