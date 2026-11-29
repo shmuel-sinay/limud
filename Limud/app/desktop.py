@@ -36,6 +36,16 @@ QUIZ = {"mc", "predict", "write"}
 
 
 # ---------------------------------------------------------------- html -> blocks
+
+def want_text(t):
+    """What a test case expects, in words (exact output, or text that must / must not appear)."""
+    if "has" not in t and "hasnot" not in t:
+        return t.get("expect", "")
+    parts = []
+    if t.get("has"): parts.append("צריך להופיע: " + ", ".join(t["has"]))
+    if t.get("hasnot"): parts.append("לא צריך להופיע: " + ", ".join(t["hasnot"]))
+    return " · ".join(parts)
+
 class _H2B(HTMLParser):
     """Turns the lesson HTML into simple blocks: (kind, text). Inline styling is
     dropped on purpose: in Tk, mixing styles inside a Hebrew line breaks the
@@ -599,8 +609,8 @@ class App:
             self.label(c, "🧪 מקרי בדיקה: הקוד שלך ייבדק מול %d בדיקות%s" % (len(tests), ", חלקן מוסתרות" if len(shown) < len(tests) else ""), self.f_bold)
             lines = []
             for i, t in enumerate(shown):
-                inp = t.get("call") or (t.get("stdin") or "(בלי קלט)").replace("\n", " | ")
-                lines.append("%d)  %s:  %s      ←  ציפינו:  %s" % (i + 1, col, inp, (("צריך להופיע: " + ", ".join(t["has"])) if t.get("has") else t["expect"]).replace("\n", " | ")))
+                inp = t.get("label") or t.get("call") or t.get("setvar") or (t.get("stdin") or "(בלי קלט)").replace("\n", " | ")
+                lines.append("%d)  %s:  %s      ←  ציפינו:  %s" % (i + 1, col, inp, want_text(t).replace("\n", " | ")))
             tv = self._fixed_text(c, "\n".join(lines), "#f3f1ea"); tv.configure(fg=INK); tv.insert("1.0", "\n".join(lines)); tv.configure(state="disabled")
         ed = self.editor(c, s.get("start", ""), s.get("rows"))
         sin = None
@@ -641,7 +651,13 @@ class App:
                 if i >= len(tests):
                     return finish_tests(code, results)
                 t = tests[i]
-                src = code + ("\nprint(%s)" % t["call"] if t.get("call") else "")
+                src = code
+                if t.get("setvar"):
+                    nm = t["setvar"].split("=")[0].strip()
+                    src = re.sub(r"^%s\s*=.*$" % re.escape(nm), lambda m: t["setvar"], src, count=1, flags=re.M)
+                if t.get("setup"): src += "\n" + t["setup"]
+                if t.get("before"): src = t["before"] + "\n" + src
+                if t.get("call"): src += "\nprint(%s)" % t["call"]
                 self.run_async(src, t.get("stdin", ""), lambda res: (results.append((t, res, src)), one(i + 1)), True)
             one(0)
 
@@ -650,11 +666,11 @@ class App:
             passed = 0
             report, first_fail = [], None
             for i, (t, res, src) in enumerate(results):
-                ok = not res.get("stderr") and (all(h in res.get("stdout", "") for h in t["has"]) if t.get("has") else norm(res.get("stdout", "")) == norm(t["expect"]))
+                ok = not res.get("stderr") and (all(h in res.get("stdout", "") for h in t.get("has", [])) if ("has" in t or "hasnot" in t) else norm(res.get("stdout", "")) == norm(t.get("expect", ""))) and not any(h in res.get("stdout", "") for h in t.get("hasnot", []))
                 passed += ok
                 got = res["stderr"].strip().splitlines()[-1] if res.get("stderr") else res.get("stdout", "").strip()
-                inp = "(מוסתר)" if t.get("hidden") and ok else (t.get("call") or (t.get("stdin") or "(בלי קלט)").replace("\n", " | "))
-                want = ("צריך להופיע: " + ", ".join(t["has"])) if t.get("has") else t["expect"]
+                inp = "(מוסתר)" if t.get("hidden") and ok else (t.get("label") or t.get("call") or t.get("setvar") or (t.get("stdin") or "(בלי קלט)").replace("\n", " | "))
+                want = want_text(t)
                 report.append("%s בדיקה %d: %s  ←  ציפינו: %s  |  יצא: %s" % ("✓" if ok else "✗", i + 1, inp, want.replace("\n", " | "), got.replace("\n", " | ")))
                 if not ok and first_fail is None: first_fail = (i, t, res, src)
             box = "\n".join(report)
@@ -671,7 +687,7 @@ class App:
                 msg += problems
                 if first_fail:
                     i, t, res, src = first_fail
-                    tips = explain_error(src, res["stderr"]) if res.get("stderr") else (["הפלט צריך לכלול: " + ", ".join(t["has"])] if t.get("has") else explain_output(code, res.get("stdout", ""), t["expect"]))
+                    tips = explain_error(src, res["stderr"]) if res.get("stderr") else ([want_text(t)] if ("has" in t or "hasnot" in t) else explain_output(code, res.get("stdout", ""), t.get("expect", "")))
                     if tips: msg.append("🧠 בבדיקה %d:\n" % (i + 1) + "\n".join(tips))
                 fb.configure(text="✗ " + "\n".join(msg), fg=BAD)
                 if fails[0] >= 2: bsol.pack(side="right", padx=4)

@@ -192,6 +192,131 @@ window.UNITS.push({
      "html": "<p>שלושה תרגילים קצרים עם בדיקה, ותרגיל אחד שכותבים בעורך. בסוף מורידות קובץ עם התוצאות.</p><p>רכבת ההרים מתאימה מגובה 140 ס״מ ומעלה (140 כולל). כתבו את התנאי: החליפו את ___ והריצו.</p><p>בלי להריץ — מה תדפיס התוכנית?</p><p>כתבו תנאי שנכון רק כש-num נמצא בין 10 ל-20, כולל שניהם (10 ו-20 נחשבים). החליפו את ___ והריצו.</p><p>כתבו תוכנית ששומרת סיסמה סודית במשתנה (למשל python123), שואלת את המשתמשת איזו סיסמה היא מקלידה, ומדפיסה הדלת נפתחת אם היא נכונה, ו-הדלת נשארת נעולה אם לא. בונוס: אם לא הקלידה כלום, הדפיסו לא הקלדת כלום.</p><p>✍️ כתבו כאן את התוכנית, הריצו, ובדקו שהיא עובדת:</p>"
     },
     {
+     "t": "write",
+     "tag": "תרגיל 1 · כתבו תנאי",
+     "q": "רכבת ההרים מתאימה מגובה 140 ס״מ ומעלה (140 כולל). כתבו את התנאי: החליפו את ___ והריצו. הבדיקה מנסה כמה גבהים.",
+     "start": "height = 150\nif ___:\n    print(\"אפשר לעלות!\")\n",
+     "tests": [
+      {
+       "setvar": "height = 140",
+       "label": "height = 140",
+       "expect": "אפשר לעלות!"
+      },
+      {
+       "setvar": "height = 150",
+       "label": "height = 150",
+       "expect": "אפשר לעלות!"
+      },
+      {
+       "setvar": "height = 185",
+       "label": "height = 185",
+       "expect": "אפשר לעלות!"
+      },
+      {
+       "setvar": "height = 139",
+       "label": "height = 139",
+       "expect": ""
+      },
+      {
+       "setvar": "height = 120",
+       "label": "height = 120",
+       "expect": ""
+      },
+      {
+       "setvar": "height = 100",
+       "label": "height = 100",
+       "expect": ""
+      }
+     ],
+     "solution": "height = 150\nif height >= 140:\n    print(\"אפשר לעלות!\")\n",
+     "hint": "החליפי את ___ בתנאי. שימי לב: גם 140 בדיוק צריך לעבור."
+    },
+    {
+     "t": "mc",
+     "q": "<b>תרגיל 2 · מה יודפס?</b> · בלי להריץ, מה תדפיס התוכנית?",
+     "opts": [
+      "A",
+      "B",
+      "A ו-B",
+      "C"
+     ],
+     "a": 0,
+     "why": "7 גדול מ-5, אז נבחר A, ו-elif כבר לא נבדק.",
+     "code": "x = 7\nif x > 5:\n    print(\"A\")\nelif x > 3:\n    print(\"B\")\nelse:\n    print(\"C\")"
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 3 · בין שני מספרים",
+     "q": "כתבו תנאי שנכון רק כש-num נמצא בין 10 ל-20, כולל שניהם. החליפו את ___ והריצו. הבדיקה מנסה כמה מספרים.",
+     "start": "num = 15\nif ___:\n    print(\"בטווח!\")\n",
+     "tests": [
+      {
+       "setvar": "num = 10",
+       "label": "num = 10",
+       "expect": "בטווח!"
+      },
+      {
+       "setvar": "num = 15",
+       "label": "num = 15",
+       "expect": "בטווח!"
+      },
+      {
+       "setvar": "num = 20",
+       "label": "num = 20",
+       "expect": "בטווח!"
+      },
+      {
+       "setvar": "num = 9",
+       "label": "num = 9",
+       "expect": ""
+      },
+      {
+       "setvar": "num = 21",
+       "label": "num = 21",
+       "expect": ""
+      },
+      {
+       "setvar": "num = 0",
+       "label": "num = 0",
+       "expect": ""
+      },
+      {
+       "setvar": "num = 100",
+       "label": "num = 100",
+       "expect": ""
+      }
+     ],
+     "solution": "num = 15\nif 10 <= num <= 20:\n    print(\"בטווח!\")\n",
+     "hint": "אפשר num >= 10 and num <= 20, או 10 <= num <= 20."
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 4 · שומר הסיסמה",
+     "q": "כתבו תוכנית ששומרת סיסמה סודית במשתנה (השתמשו ב-python123), שואלת איזו סיסמה מקלידים, ומדפיסה <span class='c'>הדלת נפתחת</span> אם היא נכונה, ו-<span class='c'>הדלת נשארת נעולה</span> אם לא. בונוס: אם לא הקלידו כלום, הדפיסו <span class='c'>לא הקלדת כלום</span>.",
+     "start": "# כתבי כאן את התוכנית\n",
+     "tests": [
+      {
+       "label": "סיסמה שגויה",
+       "stdin": "לא-הסיסמה-123",
+       "has": [
+        "הדלת נשארת נעולה"
+       ],
+       "hasnot": [
+        "הדלת נפתחת"
+       ]
+      },
+      {
+       "label": "הסיסמה הנכונה",
+       "stdin": "python123",
+       "has": [
+        "הדלת נפתחת"
+       ]
+      }
+     ],
+     "solution": "secret = \"python123\"\nguess = input(\"סיסמה: \")\nif guess == \"\":\n    print(\"לא הקלדת כלום\")\nelif guess == secret:\n    print(\"הדלת נפתחת\")\nelse:\n    print(\"הדלת נשארת נעולה\")\n",
+     "hint": ""
+    },
+    {
      "t": "text",
      "h": "❓ שאלות ותשובות",
      "html": "<p><b>ש: מה ההבדל בין = ל-==?</b><br>ת: סימן שווה אחד שומר ערך במשתנה, ושני סימני שווה בודקים אם שני ערכים זהים. בתנאי if כותבים תמיד שני סימני שווה.</p><p><b>ש: מתי משתמשים ב-elif?</b><br>ת: כשיש יותר משתי אפשרויות. פייתון בודקת את התנאים מלמעלה למטה, עוצרת בראשון שנכון ומדלגת על השאר.</p><p><b>ש: מה ההבדל בין and ל-or?</b><br>ת: עם and שני התנאים חייבים להיות נכונים, ועם or מספיק שאחד מהם נכון.</p>"
@@ -517,6 +642,40 @@ window.UNITS.push({
      "solution": "items = [\"a\", \"b\", \"c\"]\nitems.insert(0, \"x\")\nitems.remove(\"b\")\nitems.append(\"d\")\nprint(items)\n"
     },
     {
+     "t": "predict",
+     "tag": "תרגיל 4 · עותק או הפניה",
+     "q": "בלי להריץ, מה יודפס?",
+     "code": "a = [1, 2, 3]\nb = a\nb.append(9)\nprint(len(a))",
+     "answer": "4",
+     "why": "b = a לא מעתיק: זה אותו מדף עם שני שמות. ההוספה דרך b נראית גם ב-a."
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 5 · כתיבה חופשית · רשימת מטלות",
+     "q": "כתבי תוכנית עם רשימה של 3 מטלות. הוסיפי מטלה רביעית, הסירי את הראשונה, והדפיסי את הרשימה ממוינת ואת מספר המטלות.",
+     "start": "# רשימה של 3 מטלות, והמשך מכאן\n",
+     "solution": "tasks = [\"לקנות חלב\", \"לשלם חשמל\", \"לגבות טלפון\"]\ntasks.append(\"לסדר חדר\")\ntasks.pop(0)\nprint(sorted(tasks))\nprint(len(tasks))\n",
+     "hint": "",
+     "codeHas": [
+      {
+       "re": "append|insert",
+       "msg": "הוסיפי מטלה (append או insert)."
+      },
+      {
+       "re": "pop|remove|del",
+       "msg": "הסירי את המטלה הראשונה (pop, remove או del)."
+      },
+      {
+       "re": "sort",
+       "msg": "הדפיסי ממוין (sorted או sort)."
+      },
+      {
+       "re": "len\\(",
+       "msg": "הדפיסי את מספר המטלות עם len."
+      }
+     ]
+    },
+    {
      "t": "text",
      "h": "❓ שאלות ותשובות",
      "html": "<p><b>ש: למה האינדקס הראשון ברשימה הוא 0?</b><br>ת: האינדקס סופר כמה צעדים עוברים מההתחלה, ולכן האיבר הראשון נמצא ב-0. כך גם ב-Java וברוב שפות התכנות.</p><p><b>ש: מה עושה אינדקס שלילי?</b><br>ת: הוא סופר מהסוף: fruits[-1] הוא האיבר האחרון ו-fruits[-2] הוא זה שלפניו.</p><p><b>ש: מה ההבדל בין עותק להפניה?</b><br>ת: הפקודה b = a לא יוצרת רשימה חדשה, אלא שם נוסף לאותה רשימה, ולכן שינוי ב-b משנה גם את a. כדי לקבל עותק כותבים b = a.copy() או b = a[:].</p>"
@@ -626,6 +785,54 @@ window.UNITS.push({
      "code": "# הדביקי כאן את הקוד שה-AI החזיר"
     },
     {
+     "t": "predict",
+     "tag": "תרגיל 2 · שינוי והוספה",
+     "q": "בלי להריץ, מה יודפס?",
+     "code": "d = {\"a\": 1, \"b\": 2}\nd[\"b\"] = 5\nd[\"c\"] = 7\nprint(len(d), d[\"b\"])",
+     "answer": "3 5",
+     "why": "d[\"b\"] = 5 משנה ערך קיים, ו-d[\"c\"] = 7 מוסיף מפתח חדש. יש 3 מפתחות, והערך של b הוא 5."
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 5 · כתיבה חופשית · מתרגם האימוג׳ים",
+     "q": "כתבי מתרגם עם מילון של 5 מילים לפחות ומשפט משלך (רשימת מילים), שמדפיס כל מילה, או את האימוג׳י שלה אם היא במילון.",
+     "start": "# המילון והמשפט שלך\n",
+     "solution": "emoji = {\"שמש\": \"☀️\", \"לב\": \"❤️\", \"ספר\": \"📚\", \"בית\": \"🏠\", \"עץ\": \"🌳\"}\nsentence = [\"אני\", \"אוהב\", \"ספר\", \"ליד\", \"עץ\"]\nfor w in sentence:\n    print(emoji.get(w, w))\n",
+     "hint": "",
+     "codeHas": [
+      {
+       "re": "\\{",
+       "msg": "צריך מילון."
+      },
+      {
+       "re": "for ",
+       "msg": "עברי על המשפט בלולאה."
+      }
+     ]
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 6 · אתגר · ספירת מילים",
+     "q": "כתבי פונקציה <span class='c'>count_words</span> שמקבלת רשימת מילים ומחזירה מילון: כל מילה היא מפתח, והערך הוא כמה פעמים היא הופיעה ברשימה.",
+     "start": "def count_words(words):\n    # כתבי כאן\n    pass\n",
+     "tests": [
+      {
+       "call": "count_words([\"a\", \"b\", \"a\"])",
+       "expect": "{'a': 2, 'b': 1}"
+      },
+      {
+       "call": "count_words([])",
+       "expect": "{}"
+      },
+      {
+       "call": "count_words([\"x\", \"x\", \"x\"])",
+       "expect": "{'x': 3}"
+      }
+     ],
+     "solution": "def count_words(words):\n    counts = {}\n    for w in words:\n        counts[w] = counts.get(w, 0) + 1\n    return counts\n",
+     "hint": ""
+    },
+    {
      "t": "text",
      "h": "❓ שאלות ותשובות",
      "html": "<p><b>ש: מה ההבדל בין רשימה למילון?</b><br>ת: ברשימה ניגשים לערך לפי מקום (אינדקס), ובמילון לפי מפתח, למשל ages[\"דנה\"]. מילון מתאים כשיש שמות או מזהים.</p><p><b>ש: מה זה KeyError ואיך נמנעים ממנו?</b><br>ת: זו שגיאה שנוצרת כשמבקשים מפתח שלא קיים במילון. אפשר לבדוק קודם עם in, או להשתמש ב-d.get(key, 0) שמחזירה ערך ברירת מחדל במקום לקרוס.</p><p><b>ש: איך עוברים על מילון בלולאה?</b><br>ת: for key in d עוברת על המפתחות, d.values() על הערכים, ו-d.items() על זוגות של מפתח וערך.</p>"
@@ -697,6 +904,158 @@ window.UNITS.push({
      "html": "<p>לחצו על כרטיס כדי להפוך אותו.</p><p>בשיעור הבא: מודולים וספריות. פונקציות שאחרים כתבו בשבילכם, ואתם רק עושים import ומשתמשים. כך בדיוק משתמשים בספריית OpenAI.</p>"
     },
     {
+     "t": "mc",
+     "q": "<b>חידה 1</b> · מה יודפס?",
+     "opts": [
+      "2",
+      "3",
+      "4"
+     ],
+     "a": 1,
+     "why": "f(1) מחזירה 2, ואז f(2) מחזירה 3.",
+     "code": "def f(x):\n    return x + 1\nprint(f(f(1)))"
+    },
+    {
+     "t": "mc",
+     "q": "<b>חידה 2</b> · מה יודפס?",
+     "opts": [
+      "8",
+      "8 ואז None",
+      "8 ואז 8"
+     ],
+     "a": 1,
+     "why": "f מדפיסה 8 אבל לא מחזירה כלום, ולכן y הוא None.",
+     "code": "def f(x):\n    print(x * 2)\ny = f(4)\nprint(y)"
+    },
+    {
+     "t": "mc",
+     "q": "<b>חידה 3</b> · מה יודפס?",
+     "opts": [
+      "9 8",
+      "6 6",
+      "9 6"
+     ],
+     "a": 0,
+     "why": "power(3) משתמשת בברירת המחדל 2: ‏3 בחזקת 2 = 9. ‏power(2, 3) = 8.",
+     "code": "def power(base, exp=2):\n    return base ** exp\nprint(power(3), power(2, 3))"
+    },
+    {
+     "t": "mc",
+     "q": "<b>חידה 4</b> · מה יודפס?",
+     "opts": [
+      "10",
+      "5",
+      "שגיאה"
+     ],
+     "a": 1,
+     "why": "x = 10 בתוך הפונקציה יוצר משתנה חדש שחי רק בתוכה. ה-x שבחוץ נשאר 5.",
+     "code": "x = 5\ndef change():\n    x = 10\nchange()\nprint(x)"
+    },
+    {
+     "t": "mc",
+     "q": "<b>חידה 5</b> · מה יודפס?",
+     "opts": [
+      "0",
+      "2",
+      "שגיאה"
+     ],
+     "a": 1,
+     "why": "מילון שמועבר לפונקציה הוא אותו מילון, ולכן השינוי נשאר. אחרי שתי קריאות: 2.",
+     "code": "def add_point(player):\n    player[\"score\"] += 1\np = {\"score\": 0}\nadd_point(p)\nadd_point(p)\nprint(p[\"score\"])"
+    },
+    {
+     "t": "write",
+     "tag": "פאזל · ריבוע",
+     "q": "בנו פונקציה square שמחזירה את הריבוע של מספר, והדפיסו את הריבוע של 4.",
+     "start": "",
+     "tests": [
+      {
+       "stdin": "",
+       "expect": "16"
+      }
+     ],
+     "solution": "def square(n):\n    return n * n\n\nprint(square(4))\n",
+     "hint": ""
+    },
+    {
+     "t": "write",
+     "tag": "אתגר 1 · זוגי או לא?",
+     "q": "כתבו פונקציה <span class='c'>is_even(n)</span> שמחזירה True אם המספר זוגי, ו-False אם לא.",
+     "start": "def is_even(n):\n    # כתבי כאן\n    pass\n",
+     "tests": [
+      {
+       "call": "is_even(4)",
+       "expect": "True"
+      },
+      {
+       "call": "is_even(7)",
+       "expect": "False"
+      },
+      {
+       "call": "is_even(0)",
+       "expect": "True"
+      },
+      {
+       "call": "is_even(-3)",
+       "expect": "False"
+      }
+     ],
+     "solution": "def is_even(n):\n    return n % 2 == 0\n",
+     "hint": ""
+    },
+    {
+     "t": "write",
+     "tag": "אתגר 2 · חנות עם הנחה",
+     "q": "כתבו <span class='c'>discount(price, percent=10)</span> שמחזירה את המחיר אחרי הנחה. אם לא שולחים אחוז, ההנחה היא 10%.",
+     "start": "def discount(price, percent=10):\n    # כתבי כאן\n    pass\n",
+     "tests": [
+      {
+       "call": "discount(200)",
+       "expect": "180.0"
+      },
+      {
+       "call": "discount(200, 25)",
+       "expect": "150.0"
+      },
+      {
+       "call": "discount(100, 50)",
+       "expect": "50.0"
+      },
+      {
+       "call": "discount(80, 0)",
+       "expect": "80.0"
+      }
+     ],
+     "solution": "def discount(price, percent=10):\n    return price * (100 - percent) / 100\n",
+     "hint": ""
+    },
+    {
+     "t": "write",
+     "tag": "אתגר 3 · מכה בגיבור",
+     "q": "הגיבור הוא מילון עם \"hp\". כתבו <span class='c'>hit(person, damage)</span> שמורידה חיים, אבל לא מתחת ל-0, ומחזירה את החיים שנשארו.",
+     "start": "def hit(person, damage):\n    # כתבי כאן\n    pass\n",
+     "tests": [
+      {
+       "label": "hit(hero, 20)",
+       "setup": "hero = {\"name\": \"Noa\", \"hp\": 50}",
+       "call": "hit(hero, 20)",
+       "expect": "30"
+      },
+      {
+       "label": "hit(hero, 20) ואז hit(hero, 70)",
+       "setup": "hero = {\"name\": \"Noa\", \"hp\": 50}\nhit(hero, 20)",
+       "call": "hit(hero, 70)",
+       "expect": "0"
+      },
+      {
+       "call": "hit({\"hp\": 10}, 3)",
+       "expect": "7"
+      }
+     ],
+     "solution": "def hit(person, damage):\n    person[\"hp\"] = max(0, person[\"hp\"] - damage)\n    return person[\"hp\"]\n",
+     "hint": ""
+    },
+    {
      "t": "text",
      "h": "❓ שאלות ותשובות",
      "html": "<p><b>ש: מה ההבדל בין print ל-return?</b><br>ת: print רק מציגה ערך על המסך, ו-return מחזירה אותו לקוד שקרא לפונקציה, כך שאפשר לשמור אותו ולהמשיך לחשב איתו. פונקציה בלי return מחזירה None.</p><p><b>ש: מה ההבדל בין פרמטר לארגומנט?</b><br>ת: פרמטר הוא השם בהגדרה, למשל def greet(name). ארגומנט הוא הערך שנשלח בקריאה, למשל greet(\"דנה\").</p><p><b>ש: למה משתנה שנוצר בתוך פונקציה לא מוכר מחוץ לה?</b><br>ת: כי הוא חי רק בתוך הפונקציה, ונעלם כשהיא מסתיימת. כדי להוציא ערך החוצה משתמשים ב-return.</p>"
@@ -716,6 +1075,114 @@ window.UNITS.push({
      "t": "text",
      "h": "בריחהמהמעבדה",
      "html": "<p>הפרופסור נעלם, והמעבדה שלו ננעלה מאחוריכם. שש דלתות, שישה קודים, וכספת אחת גדולה בסוף. רק קוד נכון ייפתח את הדלתות.</p>"
+    },
+    {
+     "t": "text",
+     "h": "איך משחקים כאן",
+     "html": "<p>בכל חדר יש קוד פייתון. המספר שהוא מדפיס הוא קוד הדלת. חשבו אותו בראש או על דף, <b>בלי להריץ</b>. אחרי ששת החדרים יש מנעולים של הכספת.</p>"
+    },
+    {
+     "t": "predict",
+     "tag": "חדר 1 · פלט, משתנים וקלט",
+     "q": "📦 מחסן המשתנים: הדלת נפתחת רק אם תחשבי מה התוכנית מדפיסה. (המשתמשת מקלידה: 4 ואז 5) מה קוד הדלת?",
+     "code": "x = int(input())\ny = int(input())\nx = x + y\ny = x - y\nprint(x * y)",
+     "answer": "36",
+     "why": "רמז שהיה עוזר: עני שורה אחרי שורה, ורשמי בצד את הערך של x ושל y אחרי כל שורה.",
+     "stdin": "4\n5"
+    },
+    {
+     "t": "predict",
+     "tag": "חדר 2 · תנאים",
+     "q": "🚪 פרוזדור התנאים: שלושה שערים, ורק אחד ייפתח. מה קוד הדלת?",
+     "code": "score = 72\nbonus = 5\nif score + bonus >= 80:\n    code = 3\nelif score >= 70:\n    code = 5\nelse:\n    code = 9\nprint(code * 10 + bonus)",
+     "answer": "55",
+     "why": "רמז שהיה עוזר: בודקים את התנאים לפי הסדר, ורק הראשון שנכון מתבצע.",
+     "stdin": ""
+    },
+    {
+     "t": "predict",
+     "tag": "חדר 3 · לולאות",
+     "q": "🔁 המנהרה המסתובבת: המנהרה מסתובבת בלולאות. כמה פעמים? מה קוד הדלת?",
+     "code": "total = 0\nfor i in range(1, 6):\n    if i % 2 == 0:\n        continue\n    total += i\nn = 0\nwhile total > 3:\n    total -= 2\n    n += 1\nprint(total * 10 + n)",
+     "answer": "33",
+     "why": "רמז שהיה עוזר: range(1, 6) נותנת את המספרים 1 עד 5, והעצירה לא כלולה. continue מדלגת על המספרים הזוגיים.",
+     "stdin": ""
+    },
+    {
+     "t": "predict",
+     "tag": "חדר 4 · רשימות",
+     "q": "🗄️ ארון הרשימות: המדפים מסודרים, אבל מישהו שינה אותם. מה קוד הדלת?",
+     "code": "nums = [4, 8, 15, 16, 23, 42]\nnums.append(7)\nnums.pop(0)\nnums.insert(1, 99)\nprint(nums[-1] + nums[2] + len(nums[1:4]))",
+     "answer": "25",
+     "why": "רמז שהיה עוזר: כתבי את הרשימה אחרי כל שורה. pop(0) מוציאה את הראשון, ו-insert(1, x) מכניסה במקום 1.",
+     "stdin": ""
+    },
+    {
+     "t": "predict",
+     "tag": "חדר 5 · מילונים",
+     "q": "📚 ספריית המילונים: כל ספר נמצא לפי מפתח. מה קוד הדלת?",
+     "code": "shop = {\"apple\": 3, \"pear\": 5}\nshop[\"apple\"] = shop[\"apple\"] + 4\nshop[\"kiwi\"] = 6\ntotal = 0\nfor k in shop:\n    total += shop[k]\nprint(total + shop.get(\"plum\", 10))",
+     "answer": "28",
+     "why": "רמז שהיה עוזר: לולאה על מילון עוברת על המפתחות. total צובר את הערכים של כולם.",
+     "stdin": ""
+    },
+    {
+     "t": "predict",
+     "tag": "חדר 6 · פונקציות",
+     "q": "⚙️ מכונת הפונקציות: המכונה מקבלת מספרים ומחזירה תוצאה. מה קוד הדלת?",
+     "code": "def mystery(a, b=2):\n    c = a * b\n    return c + 1\n\nx = mystery(5)\ny = mystery(3, 4)\nprint(x + y)",
+     "answer": "24",
+     "why": "רמז שהיה עוזר: b=2 הוא ערך ברירת מחדל: אם לא שולחים b, הוא 2.",
+     "stdin": ""
+    },
+    {
+     "t": "predict",
+     "tag": "מנעול 1 · פונקציה עם תנאים",
+     "q": "מה מודפס?",
+     "code": "def grade(n):\n    if n >= 90:\n        return 1\n    elif n >= 70:\n        return 2\n    else:\n        return 3\n\nprint(grade(95) + grade(72) + grade(10))",
+     "answer": "6",
+     "why": "פתרת את המנעול!"
+    },
+    {
+     "t": "predict",
+     "tag": "מנעול 2 · פונקציה על רשימה",
+     "q": "מה מודפס?",
+     "code": "def total(lst):\n    s = 0\n    for x in lst:\n        s += x\n    return s\n\nprint(total([2, 4, 6]) + total([1]))",
+     "answer": "13",
+     "why": "פתרת את המנעול!"
+    },
+    {
+     "t": "predict",
+     "tag": "מנעול 3 · פונקציה על מילון",
+     "q": "מה מודפס?",
+     "code": "def price(d, k):\n    return d.get(k, 0)\n\nprint(price({\"a\": 5, \"b\": 7}, \"b\") + price({\"a\": 5}, \"z\"))",
+     "answer": "7",
+     "why": "פתרת את המנעול!"
+    },
+    {
+     "t": "predict",
+     "tag": "מנעול 4 · פונקציה עם לולאה",
+     "q": "מה מודפס?",
+     "code": "def count_up(n):\n    c = 0\n    while n > 0:\n        n -= 2\n        c += 1\n    return c\n\nprint(count_up(9))",
+     "answer": "5",
+     "why": "פתרת את המנעול!"
+    },
+    {
+     "t": "predict",
+     "tag": "מנעול 5 · print או return?",
+     "q": "מה סכום כל המספרים שמודפסים?",
+     "code": "def f(x):\n    print(x)\n    return x * 2\n\ny = f(3)\nprint(y)",
+     "answer": "9",
+     "why": "פתרת את המנעול!",
+     "nocheck": true
+    },
+    {
+     "t": "predict",
+     "tag": "מנעול 6 · ספירת זוגיים",
+     "q": "מה מודפס?",
+     "code": "def evens(lst):\n    c = 0\n    for x in lst:\n        if x % 2 == 0:\n            c += 1\n    return c\n\nprint(evens([1, 2, 4, 7, 8]))",
+     "answer": "3",
+     "why": "פתרת את המנעול!"
     },
     {
      "t": "tip",
@@ -778,6 +1245,64 @@ window.UNITS.push({
      "code": "# בודקת פלינדרום: בקשי מילה, והדפיסי אם היא פלינדרום"
     },
     {
+     "t": "predict",
+     "tag": "תרגיל 2",
+     "q": "מה יודפס? כתבי בדיוק כמו ש-Python מדפיסה.",
+     "code": "print(\"a-b-c\".split(\"-\"))",
+     "answer": "['a', 'b', 'c']",
+     "why": "split מחזירה רשימה של החלקים, ופייתון מדפיסה רשימה עם סוגריים מרובעים ומרכאות בודדות."
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 3 · כרטיס ביקור",
+     "q": "בקשי עם input שם מלא, והדפיסי אותו באותיות גדולות, את אורכו, ואת האות הראשונה שלו. השתמשי ב-f-string.",
+     "start": "# כרטיס ביקור: בקשי שם מלא עם input\n",
+     "tests": [
+      {
+       "label": "yael levi",
+       "stdin": "yael levi",
+       "has": [
+        "YAEL LEVI",
+        "9",
+        "y"
+       ]
+      },
+      {
+       "label": "dan",
+       "stdin": "dan",
+       "has": [
+        "DAN",
+        "3",
+        "d"
+       ]
+      }
+     ],
+     "solution": "name = input(\"שם מלא: \")\nprint(f\"{name.upper()} | אורך: {len(name)} | אות ראשונה: {name[0]}\")\n",
+     "hint": "name.upper(), len(name), name[0]"
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 4 · אתגר · בודקת פלינדרום",
+     "q": "בקשי מילה, והדפיסי <span class='c'>פלינדרום</span> אם היא נקראת אותו דבר משני הכיוונים, ואחרת <span class='c'>לא פלינדרום</span>. אותיות גדולות לא צריכות להפריע.",
+     "start": "# בודקת פלינדרום\n",
+     "tests": [
+      {
+       "stdin": "level",
+       "expect": "פלינדרום"
+      },
+      {
+       "stdin": "Level",
+       "expect": "פלינדרום"
+      },
+      {
+       "stdin": "python",
+       "expect": "לא פלינדרום"
+      }
+     ],
+     "solution": "word = input(\"מילה: \").lower()\nif word == word[::-1]:\n    print(\"פלינדרום\")\nelse:\n    print(\"לא פלינדרום\")\n",
+     "hint": "word[::-1], ו-lower()"
+    },
+    {
      "t": "text",
      "h": "❓ שאלות ותשובות",
      "html": "<p><b>ש: אפשר לשנות אות אחת במחרוזת?</b><br>ת: לא, מחרוזת היא קבועה. שיטות כמו upper() ו-replace() מחזירות מחרוזת חדשה, וצריך לשמור אותה במשתנה: name = name.upper().</p><p><b>ש: מה עושה word[::-1]?</b><br>ת: היא הופכת את המחרוזת: python הופכת ל-nohtyp. הקפיצה -1 עוברת מהסוף להתחלה, וזה שימושי כשבודקים פלינדרום.</p><p><b>ש: מה זה f-string?</b><br>ת: דרך לשלב משתנים בתוך משפט: f\"שלום {name}, אורך השם הוא {len(name)}\". כותבים f לפני המרכאות ושמים כל ביטוי בסוגריים מסולסלים.</p>"
@@ -826,6 +1351,73 @@ window.UNITS.push({
      "t": "code",
      "code": "import random\nfrom names import names\n\n# הגרילי מי תנהל את השיעור הבא",
      "run": false
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 1",
+     "q": "השלימי את החסר: החליפי את שני ה-___ כך שהתוכנית תדפיס מספר אקראי בין 1 ל-10.",
+     "start": "___ random\nnumber = random.___(1, 10)\nprint(number)\n",
+     "solution": "import random\nnumber = random.randint(1, 10)\nprint(number)\n",
+     "hint": "",
+     "codeHas": [
+      {
+       "re": "^import random",
+       "msg": "צריך import random בהתחלה."
+      },
+      {
+       "re": "randint\\(1, ?10\\)",
+       "msg": "השתמשי ב-random.randint(1, 10)."
+      }
+     ]
+    },
+    {
+     "t": "predict",
+     "tag": "תרגיל 2",
+     "q": "מה יודפס?",
+     "code": "from math import sqrt, pi\nprint(sqrt(16) + 1)",
+     "answer": "5.0",
+     "why": "sqrt מחזירה מספר עשרוני (4.0), ולכן התוצאה 5.0."
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 3 · נחשי את המספר",
+     "q": "התוכנית בוחרת מספר בין 1 ל-20 עם randint, ואת מנחשת עד שתצליחי. אחרי כל ניחוש היא מדפיסה \"גבוה מדי\" או \"נמוך מדי\". (אפשר להכניס ניחושים בתיבת הקלט, שורה לכל ניחוש.)",
+     "start": "# randint בין 1 ל-20, ולולאת while\n",
+     "solution": "import random\nsecret = random.randint(1, 20)\nwhile True:\n    guess = int(input(\"ניחוש: \"))\n    if guess > secret:\n        print(\"גבוה מדי\")\n    elif guess < secret:\n        print(\"נמוך מדי\")\n    else:\n        print(\"צדקת!\")\n        break\n",
+     "hint": "",
+     "codeHas": [
+      {
+       "re": "randint",
+       "msg": "השתמשי ב-random.randint."
+      },
+      {
+       "re": "while",
+       "msg": "צריך לולאת while."
+      },
+      {
+       "re": "int\\(\\s*input",
+       "msg": "אל תשכחי int(input())."
+      }
+     ],
+     "stdin": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20"
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 4 · אתגר · מגרילת שמות",
+     "q": "צרי רשימה עם שמות, והגרילי באמצעות random.choice מי תנהל את השיעור הבא. (באתר זה נעשה עם קובץ נפרד names.py. כאן כותבים הכול בקובץ אחד.)",
+     "start": "import random\n\n# רשימת שמות, והגרלה\n",
+     "solution": "import random\nnames = [\"דנה\", \"רות\", \"מיכל\", \"נועה\"]\nprint(\"השיעור הבא תנהל:\", random.choice(names))\n",
+     "hint": "",
+     "codeHas": [
+      {
+       "re": "random\\.choice",
+       "msg": "השתמשי ב-random.choice."
+      },
+      {
+       "re": "\\[",
+       "msg": "צריך רשימה של שמות."
+      }
+     ]
     },
     {
      "t": "text",
@@ -879,6 +1471,32 @@ window.UNITS.push({
      "html": "<p>שני תרגילים קצרים כאן, ושני תרגילים לכתוב ב-VS Code.</p>"
     },
     {
+     "t": "predict",
+     "tag": "תרגיל 1",
+     "q": "השלימי את הפקודה שמתקינה את החבילה pyfiglet: <span class='c'>pip ___ pyfiglet</span>. (כתבי רק את המילה החסרה)",
+     "code": "pip ___ pyfiglet",
+     "answer": "install",
+     "why": "pip install מתקינה חבילה מהאינטרנט. (בתוכנה הזו אין אינטרנט, אז בה זה לא יעבוד.)",
+     "nocheck": true
+    },
+    {
+     "t": "predict",
+     "tag": "תרגיל 2",
+     "q": "מה יודפס כשמריצים את main.py? כתבי את האותיות לפי הסדר, באותה שורה.",
+     "code": "# helpers.py\nprint(\"A\")\nif __name__ == \"__main__\":\n    print(\"B\")\n\n# main.py\nimport helpers\nprint(\"C\")",
+     "answer": "AC",
+     "why": "כשמייבאים את helpers, הקוד שלו רץ (A), אבל __name__ שלו הוא \"helpers\" ולא \"__main__\", ולכן B לא מודפס. אחר כך C.",
+     "alt": [
+      "A C",
+      "A\nC"
+     ],
+     "nocheck": true
+    },
+    {
+     "t": "tip",
+     "html": "🏠 <b>תרגילים 3 ו-4 (ב-VS Code, במחשב עם אינטרנט):</b> חקרי מודול מובנה (statistics, ‏calendar או textwrap) עם dir() ו-help(). ואתגר: התקיני pyfiglet והדפיסי את שמך ככתובת ענקית, מקובץ banner.py עם <span class='c'>if __name__ == \"__main__\":</span>."
+    },
+    {
      "t": "tip",
      "html": "📚 מקור: <b>שיעור 10 - מודולים בהרחבה</b>, מתוך \"קורס לימוד פייתון בעידן ה-AI\" של קורסים בעידן ה-AI (course.codebloom.co.il/courses/python-ai-era/modules-more). מופץ ברשות בעלי האתר, בחינם ובקוד פתוח. באתר יש גם הדגמות אינטראקטיביות שלא נכנסו לכאן."
     }
@@ -925,6 +1543,74 @@ window.UNITS.push({
      "html": "<p>שני תרגילים קצרים כאן, ושני תרגילים לכתוב ב-VS Code.</p>"
     },
     {
+     "t": "predict",
+     "tag": "תרגיל 1",
+     "q": "השלימי את המילה החסרה כך שהתוכנית תתפוס שגיאה של מספר לא תקין. (כתבי רק את המילה)",
+     "code": "try:\n    n = int(input())\n___ ValueError:\n    print(\"לא מספר\")",
+     "answer": "except",
+     "why": "try מנסה, ו-except תופס את סוג השגיאה שכתבנו.",
+     "fill": true,
+     "stdin": "5"
+    },
+    {
+     "t": "predict",
+     "tag": "תרגיל 2",
+     "q": "מה יודפס?",
+     "code": "try:\n    print(\"a\" + 1)\nexcept TypeError:\n    print(\"oops\")",
+     "answer": "oops",
+     "why": "\"a\" + 1 זו שגיאת TypeError, והיא נתפסת, ולכן מודפס oops."
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 3 · מחשבון בטוח",
+     "q": "בקשי שני מספרים וחלקי את הראשון בשני. אם הקלידו אותיות, הדפיסי \"זה לא מספר\". אם המחלק 0, הדפיסי \"אי אפשר לחלק ב-0\". בלי שהתוכנית תקרוס.",
+     "start": "# מחשבון בטוח\n",
+     "tests": [
+      {
+       "label": "10 ו-2",
+       "stdin": "10\n2",
+       "has": [
+        "5"
+       ]
+      },
+      {
+       "label": "אותיות",
+       "stdin": "abc\n2",
+       "has": [
+        "זה לא מספר"
+       ]
+      },
+      {
+       "label": "חילוק ב-0",
+       "stdin": "10\n0",
+       "has": [
+        "אי אפשר לחלק ב-0"
+       ]
+      }
+     ],
+     "solution": "try:\n    a = int(input())\n    b = int(input())\n    print(a / b)\nexcept ValueError:\n    print(\"זה לא מספר\")\nexcept ZeroDivisionError:\n    print(\"אי אפשר לחלק ב-0\")\n",
+     "hint": "שני except, אחד לכל סוג שגיאה."
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 4 · אתגר · ניחוש בטוח",
+     "q": "התוכנית מגרילה מספר בין 1 ל-10, ושואלת ניחוש עד שצודקים. אם מקלידים אותיות, היא לא קורסת אלא מבקשת שוב. (בתיבת הקלט יש כבר אותיות ואחריהן כל המספרים.)",
+     "start": "# while True עם try\n",
+     "solution": "import random\nsecret = random.randint(1, 10)\nwhile True:\n    try:\n        guess = int(input(\"ניחוש: \"))\n    except ValueError:\n        print(\"זה לא מספר, נסי שוב\")\n        continue\n    if guess == secret:\n        print(\"צדקת!\")\n        break\n    print(\"לא, נסי שוב\")\n",
+     "hint": "",
+     "codeHas": [
+      {
+       "re": "while True",
+       "msg": "צריך while True."
+      },
+      {
+       "re": "except ValueError",
+       "msg": "תפסי ValueError."
+      }
+     ],
+     "stdin": "abc\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10"
+    },
+    {
      "t": "tip",
      "html": "📚 מקור: <b>שיעור 11 - שגיאות (try / except)</b>, מתוך \"קורס לימוד פייתון בעידן ה-AI\" של קורסים בעידן ה-AI (course.codebloom.co.il/courses/python-ai-era/errors). מופץ ברשות בעלי האתר, בחינם ובקוד פתוח. באתר יש גם הדגמות אינטראקטיביות שלא נכנסו לכאן."
     }
@@ -966,6 +1652,83 @@ window.UNITS.push({
      "html": "<p>שני תרגילים קצרים כאן, ושני תרגילים לכתוב ב-VS Code.</p>"
     },
     {
+     "t": "predict",
+     "tag": "תרגיל 1",
+     "q": "רוצים להוסיף שורה בסוף הקובץ בלי למחוק את מה שיש. השלימי את המצב (כתבי רק את האות).",
+     "code": "with open(\"list.txt\", \"___\") as f:\n    f.write(\"milk\\n\")",
+     "answer": "a",
+     "why": "\"a\" (append) מוסיף בסוף. \"w\" היה מוחק הכול.",
+     "fill": true
+    },
+    {
+     "t": "predict",
+     "tag": "תרגיל 2",
+     "q": "כמה שורות יהיו בקובץ בסוף?",
+     "code": "with open(\"a.txt\", \"w\") as f:\n    f.write(\"one\\n\")\nwith open(\"a.txt\", \"w\") as f:\n    f.write(\"two\\n\")",
+     "answer": "1",
+     "why": "כל פתיחה ב-\"w\" מוחקת את הקובץ. נשאר רק two.",
+     "nocheck": true
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 3 · יומן קטן",
+     "q": "התוכנית שואלת \"מה קרה היום?\", ושומרת את התשובה בסוף הקובץ diary.txt (בלי למחוק ימים קודמים). אחר כך היא קוראת את כל הקובץ ומדפיסה אותו.",
+     "start": "# יומן קטן\n",
+     "tests": [
+      {
+       "label": "יום ראשון",
+       "before": "import os\nif os.path.exists(\"diary.txt\"): os.remove(\"diary.txt\")",
+       "stdin": "למדתי פייתון",
+       "has": [
+        "למדתי פייתון"
+       ]
+      },
+      {
+       "label": "יום שני",
+       "stdin": "כתבתי יומן",
+       "has": [
+        "למדתי פייתון",
+        "כתבתי יומן"
+       ]
+      }
+     ],
+     "solution": "today = input(\"מה קרה היום? \")\nwith open(\"diary.txt\", \"a\", encoding=\"utf-8\") as f:\n    f.write(today + \"\\n\")\nwith open(\"diary.txt\", \"r\", encoding=\"utf-8\") as f:\n    print(f.read())\n",
+     "hint": "קודם \"a\" לכתיבה, ואחר כך \"r\" לקריאה, עם encoding=\"utf-8\"."
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 4 · אתגר · ניקוד שיא",
+     "q": "הקובץ best.txt שומר את הניקוד הכי גבוה. התוכנית מבקשת ניקוד, קוראת את השיא מהקובץ (אם אין קובץ, השיא הוא 0), ואם הניקוד החדש גבוה יותר, שומרת אותו ומדפיסה \"שיא חדש!\".",
+     "start": "# ניקוד שיא\n",
+     "tests": [
+      {
+       "label": "אין עדיין קובץ, ניקוד 50",
+       "before": "import os\nif os.path.exists(\"best.txt\"): os.remove(\"best.txt\")",
+       "stdin": "50",
+       "has": [
+        "שיא חדש!"
+       ]
+      },
+      {
+       "label": "השיא 50, ניקוד 30",
+       "stdin": "30",
+       "hasnot": [
+        "שיא חדש!"
+       ],
+       "has": []
+      },
+      {
+       "label": "השיא 50, ניקוד 80",
+       "stdin": "80",
+       "has": [
+        "שיא חדש!"
+       ]
+      }
+     ],
+     "solution": "score = int(input(\"ניקוד: \"))\ntry:\n    with open(\"best.txt\") as f:\n        best = int(f.read())\nexcept FileNotFoundError:\n    best = 0\nif score > best:\n    with open(\"best.txt\", \"w\") as f:\n        f.write(str(score))\n    print(\"שיא חדש!\")\nelse:\n    print(\"השיא הוא\", best)\n",
+     "hint": "try עם except FileNotFoundError, ו-int()."
+    },
+    {
      "t": "tip",
      "html": "📚 מקור: <b>שיעור 12 - קבצים (open)</b>, מתוך \"קורס לימוד פייתון בעידן ה-AI\" של קורסים בעידן ה-AI (course.codebloom.co.il/courses/python-ai-era/files). מופץ ברשות בעלי האתר, בחינם ובקוד פתוח. באתר יש גם הדגמות אינטראקטיביות שלא נכנסו לכאן."
     }
@@ -985,6 +1748,434 @@ window.UNITS.push({
      "t": "text",
      "h": "פלט וקלט",
      "html": "<p>הכלים הראשונים שלמדנו: print מדפיסה למסך, ו-input שואלת את המשתמשת. שתי משימות קצרות.</p><p>age = int(input(\"גיל: \")) print(\"בשנה הבאה:\", age + 1) נושא 2 · if / elif / else תנאים if, elif ו-else: התוכנית מחליטה מה לעשות. פייתון בודקת מלמעלה ומריצה את הענף הראשון שנכון.</p><p>if score &gt;= 56: print(\"עבר\") else: print(\"לא עבר\") נושא 3 · for ו-while לולאות for ו-while: חוזרים על קוד כמה פעמים שצריך. מה שמוזח מתחת ללולאה הוא מה שחוזר.</p><p>for i in range(1, 4): print(i) נושא 4 · list רשימות רשימות: הרבה ערכים במשתנה אחד, עם אינדקסים שמתחילים מאפס.</p><p>nums = [10, 20, 30] nums.append(40) print(nums[0], nums[-1]) נושא 5 · dict מילונים מילונים: ערכים לפי מפתח, ולא לפי מקום. מפתח שלא קיים זורק KeyError.</p><p>ages = {\"dan\": 16} ages[\"rut\"] = 17 print(ages[\"rut\"]) נושא 6 · def ו-return פונקציות פונקציות: קוד עם שם שאפשר להריץ שוב ושוב. שימי לב להבדל בין print ל-return.</p><p>def double(x): return x * 2 print(double(5)) נושא 7 · import מודולים מודולים: ארגז כלים מוכן שמביאים עם import. איך קוראים לכלי שבתוכו?</p><p>import random print(random.choice([\"a\", \"b\", \"c\"])) נושא 8 · str מחרוזות מחרוזות: שרשרת תווים עם אינדקסים, פרוסות ושיטות כמו upper ו-strip.</p><p>name = \"dana\" print(f\"Hi {name.upper()}!\") נושא 9 · try / except שגיאות שגיאות: try ו-except תופסים שגיאה, והתוכנית ממשיכה במקום ליפול.</p><p>try: x = int(input()) except ValueError: print(\"לא מספר\") נושא 10 · open קבצים קבצים: open כותב וקורא מהמחשב, והמידע נשאר גם אחרי שהתוכנית נגמרת.</p><p>with open(\"notes.txt\", \"a\") as f: f.write(\"hello\\n\") נושא 11 · כל הקורס שאלות כלליות שאלות מכל הקורס, כולל הטעויות הנפוצות ביותר. שש שאלות.</p><p>name = input(\"name: \") if name == \"dana\": print(\"hello!\") 🏆 התעודה התעודה שלך אחרי שפתרת את כל המשימות, כתבי את שמך המלא והפיקי תעודה עם הניקוד והדרגה. את הקובץ אפשר להוריד ולשלוח למורה.</p>"
+    },
+    {
+     "t": "text",
+     "h": "🖨️ נושא 1 · פלט וקלט",
+     "html": "<p><b>print ו-input</b></p><ul><li>print() מדפיסה, input() שואלת ומחזירה <b>טקסט</b>.</li><li>כדי לחשב עם מספר: int(input()).</li></ul>"
+    },
+    {
+     "t": "code",
+     "code": "age = int(input(\"גיל: \"))\nprint(\"בשנה הבאה:\", age + 1)",
+     "stdin": "16"
+    },
+    {
+     "t": "mc",
+     "q": "<b>פלט וקלט · משימה</b> · המשתמשת מקלידה Dana. מה יודפס?",
+     "opts": [
+      "שלום Dana",
+      "שלום name",
+      "שלוםDana",
+      "שגיאה"
+     ],
+     "a": 0,
+     "why": "print מדפיסה את שני הערכים עם רווח ביניהם, ו-name מחזיק את מה שהוקלד.",
+     "code": "name = input(\"שם: \")\nprint(\"שלום\", name)"
+    },
+    {
+     "t": "mc",
+     "q": "<b>פלט וקלט · משימה</b> · באיזו שורה הבעיה? (המשתמשת מקלידה 16)",
+     "opts": [
+      "שורה 1:  age = input(\"גיל: \")",
+      "שורה 2:  print(age + 1)"
+     ],
+     "a": 1,
+     "why": "input מחזירה תמיד טקסט, ולכן age + 1 הוא טקסט + מספר, ופייתון זורקת TypeError. צריך int(input(...)).",
+     "code": "age = input(\"גיל: \")\nprint(age + 1)"
+    },
+    {
+     "t": "text",
+     "h": "🚦 נושא 2 · תנאים",
+     "html": "<p><b>if / elif / else</b></p><ul><li>if בודק, elif בודק עוד, else תופס את השאר.</li><li>רק הענף הראשון שנכון מורץ.</li><li>השוואות: == != &gt; &lt; &gt;= &lt;=.</li></ul>"
+    },
+    {
+     "t": "code",
+     "code": "if score >= 56:\n    print(\"עבר\")\nelse:\n    print(\"לא עבר\")",
+     "run": false
+    },
+    {
+     "t": "mc",
+     "q": "<b>תנאים · משימה</b> · מה יודפס?",
+     "opts": [
+      "A",
+      "B",
+      "C",
+      "A ואז B"
+     ],
+     "a": 0,
+     "why": "פייתון בודקת מלמעלה ועוצרת בתנאי הראשון שנכון. x > 10 נכון, ולכן רק A.",
+     "code": "x = 15\nif x > 10:\n    print(\"A\")\nelif x > 5:\n    print(\"B\")\nelse:\n    print(\"C\")"
+    },
+    {
+     "t": "predict",
+     "tag": "תנאים · משימה",
+     "q": "השלימי כך שיודפס \"עבר\" גם כשהציון הוא בדיוק 56. (כתבי רק את מה שחסר במקום ___)",
+     "code": "score = 56\nif score ___ 56:\n    print(\"עבר\")",
+     "answer": ">=",
+     "why": ">= אומר \"גדול או שווה\", ולכן גם 56 עובר. עם > בלבד 56 היה נכשל.",
+     "fill": true,
+     "stdin": "16"
+    },
+    {
+     "t": "text",
+     "h": "🔁 נושא 3 · לולאות",
+     "html": "<p><b>for ו-while</b></p><ul><li>for עוברת על רשימה או על range.</li><li>while חוזרת כל עוד התנאי נכון.</li><li>מה שמוזח מתחת ללולאה הוא מה שחוזר.</li></ul>"
+    },
+    {
+     "t": "code",
+     "code": "for i in range(1, 4):\n    print(i)"
+    },
+    {
+     "t": "mc",
+     "q": "<b>לולאות · משימה</b> · מה יודפס?",
+     "opts": [
+      "0 ואז 1 ואז 2",
+      "1 ואז 2 ואז 3",
+      "0 ואז 1 ואז 2 ואז 3",
+      "1 ואז 2"
+     ],
+     "a": 0,
+     "why": "range(3) נותנת 0, 1, 2. היא מתחילה מאפס ולא כוללת את 3.",
+     "code": "for i in range(3):\n    print(i)"
+    },
+    {
+     "t": "write",
+     "tag": "לולאות · משימה · סידור שורות",
+     "q": "סדרי את השורות כך שהתוכנית תדפיס את הסכום 6. השורות כתובות בעורך בסדר הפוך. סדרי אותן (שימי לב להזחה).",
+     "start": "print(total)\n    total = total + n\nfor n in [1, 2, 3]:\ntotal = 0\n",
+     "tests": [
+      {
+       "stdin": "",
+       "expect": "6",
+       "label": "הפלט"
+      }
+     ],
+     "solution": "total = 0\nfor n in [1, 2, 3]:\n    total = total + n\nprint(total)\n",
+     "hint": "מה צריך לקרות לפני שמתחילים לסכם, ומתי כדאי להדפיס?"
+    },
+    {
+     "t": "text",
+     "h": "📋 נושא 4 · רשימות",
+     "html": "<p><b>list</b></p><ul><li>אינדקס מתחיל ב-0, ו--1 הוא האחרון.</li><li>append מוסיפה, len סופרת, [a:b] חותכת.</li></ul>"
+    },
+    {
+     "t": "code",
+     "code": "nums = [10, 20, 30]\nnums.append(40)\nprint(nums[0], nums[-1])"
+    },
+    {
+     "t": "mc",
+     "q": "<b>רשימות · משימה</b> · מה יודפס?",
+     "opts": [
+      "3",
+      "4",
+      "\"pink\"",
+      "שגיאה"
+     ],
+     "a": 1,
+     "why": "append מוסיפה פריט בסוף, ו-len סופרת: עכשיו יש 4.",
+     "code": "colors = [\"red\", \"blue\", \"green\"]\ncolors.append(\"pink\")\nprint(len(colors))"
+    },
+    {
+     "t": "predict",
+     "tag": "רשימות · משימה",
+     "q": "מה יודפס? כתבי את התוצאה. (כתבי רק את מה שחסר במקום ___)",
+     "code": "nums = [10, 20, 30, 40]\nprint(nums[-1])",
+     "answer": "40",
+     "why": "-1 הוא האיבר האחרון ברשימה.",
+     "fill": true,
+     "stdin": "16"
+    },
+    {
+     "t": "text",
+     "h": "📖 נושא 5 · מילונים",
+     "html": "<p><b>dict</b></p><ul><li>מילון הוא זוגות מפתח: ערך בסוגריים מסולסלים.</li><li>d[\"key\"] = value מוסיפה או משנה. מפתח שלא קיים גורם ל-KeyError.</li></ul>"
+    },
+    {
+     "t": "code",
+     "code": "ages = {\"dan\": 16}\nages[\"rut\"] = 17\nprint(ages[\"rut\"])"
+    },
+    {
+     "t": "mc",
+     "q": "<b>מילונים · משימה</b> · מה יודפס?",
+     "opts": [
+      "16",
+      "17",
+      "\"rut\"",
+      "KeyError"
+     ],
+     "a": 1,
+     "why": "במילון ניגשים לערך דרך המפתח, וערך המפתח \"rut\" הוא 17.",
+     "code": "ages = {\"dan\": 16, \"rut\": 17}\nprint(ages[\"rut\"])"
+    },
+    {
+     "t": "mc",
+     "q": "<b>מילונים · משימה</b> · באיזו שורה התוכנית תקרוס?",
+     "opts": [
+      "שורה 1:  ages = {\"dan\": 16}",
+      "שורה 2:  ages[\"rut\"] = 17",
+      "שורה 3:  print(ages[\"noa\"])"
+     ],
+     "a": 2,
+     "why": "המפתח \"noa\" לא קיים במילון, ולכן KeyError. שורה 2 רק מוסיפה מפתח חדש.",
+     "code": "ages = {\"dan\": 16}\nages[\"rut\"] = 17\nprint(ages[\"noa\"])"
+    },
+    {
+     "t": "text",
+     "h": "🧰 נושא 6 · פונקציות",
+     "html": "<p><b>def ו-return</b></p><ul><li>def שם(פרמטרים): מגדירה, ו-שם(ערכים) קוראת.</li><li>return מחזירה ערך החוצה, ו-print רק מציגה.</li></ul>"
+    },
+    {
+     "t": "code",
+     "code": "def double(x):\n    return x * 2\n\nprint(double(5))"
+    },
+    {
+     "t": "mc",
+     "q": "<b>פונקציות · משימה</b> · מה יודפס?",
+     "opts": [
+      "10",
+      "11",
+      "12",
+      "double(5) + 1"
+     ],
+     "a": 1,
+     "why": "double(5) מחזירה 10, ואז מוסיפים 1 ומקבלים 11.",
+     "code": "def double(x):\n    return x * 2\n\nprint(double(5) + 1)"
+    },
+    {
+     "t": "mc",
+     "q": "<b>פונקציות · משימה</b> · מה יודפס?",
+     "opts": [
+      "Hi Dana ואז Hi Dana",
+      "Hi Dana ואז None",
+      "Hi Dana בלבד",
+      "שגיאה"
+     ],
+     "a": 1,
+     "why": "greet מדפיסה אבל לא מחזירה כלום, ולכן result הוא None. print זה לא return!",
+     "code": "def greet(name):\n    print(\"Hi\", name)\n\nresult = greet(\"Dana\")\nprint(result)"
+    },
+    {
+     "t": "text",
+     "h": "📦 נושא 7 · מודולים",
+     "html": "<p><b>import</b></p><ul><li>import math ואז math.sqrt(9).</li><li>from math import sqrt ואז sqrt(9).</li><li>ב-random: randint בוחרת מספר, choice בוחרת פריט.</li></ul>"
+    },
+    {
+     "t": "code",
+     "code": "import random\nprint(random.choice([\"a\", \"b\", \"c\"]))"
+    },
+    {
+     "t": "predict",
+     "tag": "מודולים · משימה",
+     "q": "השלימי את המילה החסרה כדי להביא את המודול. (כתבי רק את מה שחסר במקום ___)",
+     "code": "___ random\nprint(random.randint(1, 6))",
+     "answer": "import",
+     "why": "import מביאה ארגז כלים, ואז random.randint בוחרת כלי ממנו.",
+     "fill": true,
+     "stdin": "16"
+    },
+    {
+     "t": "mc",
+     "q": "<b>מודולים · משימה</b> · מה יקרה?",
+     "opts": [
+      "3.0",
+      "NameError",
+      "3",
+      "SyntaxError"
+     ],
+     "a": 1,
+     "why": "ה-from הביא רק את sqrt, ואת השם math אף אחד לא הביא, ולכן NameError.",
+     "code": "from math import sqrt\nprint(math.sqrt(9))"
+    },
+    {
+     "t": "text",
+     "h": "🔤 נושא 8 · מחרוזות",
+     "html": "<p><b>str</b></p><ul><li>מחרוזת היא שרשרת תווים עם אינדקסים: word[0], word[-1], word[1:3].</li><li>שיטות כמו upper, strip, replace מחזירות מחרוזת חדשה.</li><li>f-string: f\"Hi {name}\".</li></ul>"
+    },
+    {
+     "t": "code",
+     "code": "name = \"dana\"\nprint(f\"Hi {name.upper()}!\")"
+    },
+    {
+     "t": "mc",
+     "q": "<b>מחרוזות · משימה</b> · מה יודפס?",
+     "opts": [
+      "Python",
+      "PYTHON",
+      "python",
+      "ython"
+     ],
+     "a": 0,
+     "why": "word[0].upper() הופכת את האות הראשונה לגדולה, ו-word[1:] היא כל השאר.",
+     "code": "word = \"python\"\nprint(word[0].upper() + word[1:])"
+    },
+    {
+     "t": "predict",
+     "tag": "מחרוזות · משימה",
+     "q": "השלימי את שם השיטה שמסירה רווחים מההתחלה ומהסוף. (כתבי רק את מה שחסר במקום ___)",
+     "code": "text = \"  hi  \"\nprint(text.___())",
+     "answer": "strip",
+     "why": "strip() מוחקת רווחים בקצוות, ולכן יודפס hi.",
+     "alt": [
+      "strip()"
+     ],
+     "fill": true,
+     "stdin": "16"
+    },
+    {
+     "t": "text",
+     "h": "🛟 נושא 9 · שגיאות",
+     "html": "<p><b>try / except</b></p><ul><li>שגיאה נקראת מלמטה: סוג ההודעה בשורה האחרונה.</li><li>try מנסה, except סוג: תופס, והתוכנית ממשיכה.</li><li>כל סוג שגיאה צריך except משלו.</li></ul>"
+    },
+    {
+     "t": "code",
+     "code": "try:\n    x = int(input())\nexcept ValueError:\n    print(\"לא מספר\")",
+     "stdin": "16"
+    },
+    {
+     "t": "mc",
+     "q": "<b>שגיאות · משימה</b> · מה יודפס?",
+     "opts": [
+      "A ואז C",
+      "B ואז C",
+      "B בלבד",
+      "שגיאה"
+     ],
+     "a": 1,
+     "why": "int(\"abc\") נופלת עם ValueError לפני ש-A מודפס. ה-except מדפיס B, והתוכנית ממשיכה ל-C.",
+     "code": "try:\n    n = int(\"abc\")\n    print(\"A\")\nexcept ValueError:\n    print(\"B\")\nprint(\"C\")"
+    },
+    {
+     "t": "write",
+     "tag": "שגיאות · משימה · סידור שורות",
+     "q": "סדרי את השורות: התוכנית מחלקת, ותופסת חילוק ב-0. השורות כתובות בעורך בסדר הפוך. סדרי אותן (שימי לב להזחה).",
+     "start": "    print(\"אי אפשר\")\nexcept ZeroDivisionError:\n    print(10 / x)\n    x = int(input())\ntry:\n",
+     "tests": [
+      {
+       "stdin": "2",
+       "expect": "5.0",
+       "label": "קלט: 2"
+      }
+     ],
+     "solution": "try:\n    x = int(input())\n    print(10 / x)\nexcept ZeroDivisionError:\n    print(\"אי אפשר\")\n",
+     "hint": "מה בא קודם: הקוד שמנסים, או התפיסה?"
+    },
+    {
+     "t": "text",
+     "h": "📄 נושא 10 · קבצים",
+     "html": "<p><b>open</b></p><ul><li>with open(name, mode) as f: פותח וסוגר אוטומטית.</li><li>\"w\" כותב מחדש, \"a\" מוסיף, \"r\" קורא.</li><li>FileNotFoundError נתפסת עם try.</li></ul>"
+    },
+    {
+     "t": "code",
+     "code": "with open(\"notes.txt\", \"a\") as f:\n    f.write(\"hello\\n\")"
+    },
+    {
+     "t": "mc",
+     "q": "<b>קבצים · משימה</b> · כמה שורות יהיו בקובץ a.txt בסוף?",
+     "opts": [
+      "0",
+      "1",
+      "2",
+      "שגיאה"
+     ],
+     "a": 2,
+     "why": "\"w\" כותב את one, ו-\"a\" מוסיף את two בסוף בלי למחוק. סך הכול שתי שורות.",
+     "code": "with open(\"a.txt\", \"w\") as f:\n    f.write(\"one\\n\")\nwith open(\"a.txt\", \"a\") as f:\n    f.write(\"two\\n\")"
+    },
+    {
+     "t": "mc",
+     "q": "<b>קבצים · משימה</b> · באיזו שורה הבעיה?",
+     "opts": [
+      "שורה 1:  with open(\"data.txt\", \"r\") as f:",
+      "שורה 2:      f.write(\"hello\")"
+     ],
+     "a": 1,
+     "why": "\"r\" פותח לקריאה בלבד, ולכן אי אפשר לכתוב בו. לכתיבה צריך \"w\" או \"a\".",
+     "code": "with open(\"data.txt\", \"r\") as f:\n    f.write(\"hello\")"
+    },
+    {
+     "t": "text",
+     "h": "🏁 נושא 11 · שאלות כלליות",
+     "html": "<p><b>כל הקורס</b></p><ul><li>= שומר ערך, == משווה.</li><li>input מחזירה תמיד טקסט.</li><li>הזחה קובעת מה שייך לבלוק.</li><li>שגיאה קוראים מלמטה: סוג ההודעה בשורה האחרונה.</li><li>הדרך הכי טובה ללמוד: להריץ, לטעות ולתקן.</li></ul>"
+    },
+    {
+     "t": "code",
+     "code": "name = input(\"name: \")\nif name == \"dana\":\n    print(\"hello!\")",
+     "stdin": "16"
+    },
+    {
+     "t": "mc",
+     "q": "<b>שאלות כלליות · משימה</b> · מה ההבדל בין = ל-== בפייתון?",
+     "opts": [
+      "= מכניס ערך למשתנה, ו-== משווה בין שני ערכים",
+      "= משווה, ו-== מכניס ערך",
+      "אין הבדל, שניהם עושים אותו דבר",
+      "== משמש רק בלולאות"
+     ],
+     "a": 0,
+     "why": "סימן = הוא השמה (שומר ערך במשתנה), ו-== שואל \"האם שווה?\" ומחזיר True או False.",
+     "code": "x = 5\nif x == 5:\n    print(\"yes\")"
+    },
+    {
+     "t": "mc",
+     "q": "<b>שאלות כלליות · משימה</b> · איזה סוג מידע מחזירה הפונקציה input()?",
+     "opts": [
+      "טקסט (str), תמיד",
+      "מספר שלם (int)",
+      "מספר עשרוני (float)",
+      "תלוי במה שהוקלד"
+     ],
+     "a": 0,
+     "why": "input תמיד מחזירה טקסט, גם אם הוקלדו ספרות. כדי לחשב צריך להמיר עם int או float.",
+     "code": "age = input(\"גיל: \")\nprint(type(age))"
+    },
+    {
+     "t": "mc",
+     "q": "<b>שאלות כלליות · משימה</b> · מה יודפס?",
+     "opts": [
+      "15",
+      "555",
+      "שגיאה",
+      "8"
+     ],
+     "a": 1,
+     "why": "כפל של מחרוזת במספר חוזר על המחרוזת: \"5\" שלוש פעמים נותן \"555\".",
+     "code": "x = \"5\"\ny = 3\nprint(x * y)"
+    },
+    {
+     "t": "mc",
+     "q": "<b>שאלות כלליות · משימה</b> · מה עושה break בתוך לולאה?",
+     "opts": [
+      "יוצאת מהלולאה מיד",
+      "מדלגת לסיבוב הבא",
+      "עוצרת את כל התוכנית",
+      "מאפסת את i"
+     ],
+     "a": 0,
+     "why": "break מפסיקה את הלולאה מיד. כאן יודפס 0, 1, 2 ואז הלולאה נגמרת.",
+     "code": "for i in range(10):\n    if i == 3:\n        break\n    print(i)"
+    },
+    {
+     "t": "mc",
+     "q": "<b>שאלות כלליות · משימה</b> · באיזו שורה התוכנית תקרוס?",
+     "opts": [
+      "שורה 1:  total = 0",
+      "שורה 2:  for i in range(3):",
+      "שורה 3:      total += i",
+      "שורה 4:  print(\"Total: \" + total)"
+     ],
+     "a": 3,
+     "why": "אי אפשר לחבר טקסט ומספר עם +, וזו TypeError. צריך str(total) או f-string.",
+     "code": "total = 0\nfor i in range(3):\n    total += i\nprint(\"Total: \" + total)"
+    },
+    {
+     "t": "predict",
+     "tag": "שאלות כלליות · משימה",
+     "q": "השלימי את המילה שמגדירה פונקציה. (כתבי רק את מה שחסר במקום ___)",
+     "code": "___ add(a, b):\n    return a + b",
+     "answer": "def",
+     "why": "def מגדירה פונקציה חדשה, ואחריה שם, פרמטרים ונקודתיים.",
+     "fill": true,
+     "stdin": "16"
     },
     {
      "t": "tip",

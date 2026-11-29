@@ -3,6 +3,7 @@
 import html, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cb_convert import convert, ORDER, D, clean, esc
+from cb_manual import MANUAL, AUTO
 
 SOLUTIONS = {
     ("python-basics", "תרגיל 1 · print"): 'print("שלום עולם")\n',
@@ -51,6 +52,9 @@ for i, slug in enumerate(ORDER):
             if not st["q"]:
                 st["q"] = "השלימו את הקוד (החליפו את ___) והריצו. הפלט הצפוי מופיע בטבלת הבדיקות."
             st["hint"] = st["hint"] or "החליפי את ___ במה שחסר, והריצי."
+    if slug in AUTO:
+        steps = steps + AUTO[slug]()
+    steps += MANUAL.get(slug, [])
     if qa:
         steps.append({"t": "text", "h": "❓ שאלות ותשובות", "html": "".join("<p><b>ש: %s</b><br>ת: %s</p>" % (esc(clean(h)), esc(clean(p))) for h, p in qa)})
     steps.append({"t": "tip", "html": "📚 מקור: <b>%s</b>, מתוך \"קורס לימוד פייתון בעידן ה-AI\" של קורסים בעידן ה-AI (course.codebloom.co.il/courses/python-ai-era/%s). מופץ ברשות בעלי האתר, בחינם ובקוד פתוח. באתר יש גם הדגמות אינטראקטיביות שלא נכנסו לכאן." % (esc(title), slug)})
