@@ -49,6 +49,61 @@ def _error_parts(stderr):
     return etype, msg, lineno, text
 
 
+KEYWORDS = ["if", "elif", "else", "for", "while", "def", "return", "print", "input", "range", "import", "int", "str", "len", "True", "False", "None", "and", "or", "not", "in"]
+HEB = re.compile(r"[\u0590-\u05FF]")
+
+
+def _outside_quotes(line):
+    """The line with every quoted text replaced by "", so we only look at the code part."""
+    return re.sub(r"(\"[^\"]*\"|'[^']*')", '""', line)
+
+
+def _syntax_hint(text, msg):
+    """Specific explanations for syntax errors that beginners make (from real learner mistakes)."""
+    line = text.strip()
+    bare = re.sub(r"#.*$", "", _outside_quotes(line))  # code only: no quoted text, no comment
+    first = re.match(r"([A-Za-z_]\w*)", line)
+    word = first.group(1) if first else ""
+    close = difflib.get_close_matches(word, KEYWORDS, n=1, cutoff=0.6) if word and word not in KEYWORDS else []
+    # elef ww == 0:   -> a keyword typed wrong at the start of the line
+    if close and close[0] in ("if", "elif", "else", "for", "while", "def", "return", "import") and re.match(r"[A-Za-z_]\w*\s+\S", line):
+        guess = close[0]
+        if guess in ("else", "elif"):
+            guess = "elif" if re.match(r"[A-Za-z_]\w*\s+[^:\s]", line) else "else"  # a condition after it -> elif
+        return ["❓ המילה %s לא מוכרת לפייתון. אולי התכוונת ל-%s?" % (word, guess),
+                "💡 מילים כמו if, ‏elif, ‏else, ‏for ו-while צריכות להיות כתובות בדיוק, אות באות."]
+    # else i == 2:   -> else never has a condition
+    if re.match(r"else\b\s*[^:\s]", line):
+        tips = ["❓ אחרי else לא כותבים תנאי. else אומר \"בכל שאר המקרים\", ולכן כותבים רק else:",
+                "💡 אם רצית לבדוק עוד תנאי, כתוב elif במקום else, למשל: elif i == 2:"]
+        if re.search(r"[^=!<>]=[^=]", bare.replace("else", "", 1)):
+            tips.append("   ושים לב: כדי לשאול \"האם שווה\" כותבים == (פעמיים), ולא = (פעם אחת).")
+        return tips
+    # print(,x)  -> a comma before the first item
+    if re.search(r"\(\s*,", bare):
+        return ["❓ יש פסיק מיד אחרי הסוגר הפותח. פסיק בא רק בין שני דברים, ולא לפני הראשון.",
+                "💡 מחק את הפסיק שבהתחלה: print(fu, \"שנים\")"]
+    # input (הגיל שלך הוא)  -> Hebrew text without quotes
+    if re.search(r"[\u0590-\u05FF]+\s+[\u0590-\u05FF]+", bare):  # two Hebrew words side by side, not in quotes
+        return ["❓ יש כאן מילים בעברית בלי מרכאות. בלי מרכאות, פייתון חושבת שכל מילה היא שם של קופסה (משתנה), ולא מבינה מה הקשר ביניהן.",
+                "💡 כל טקסט שרוצים להציג (בתוך print או input) צריך להיות בתוך מרכאות: input(\"הגיל שלך הוא: \")"]
+    # imput "..."  /  print "..."  -> a command without brackets (and maybe a typo)
+    m = re.match(r"(?:\w+\s*=\s*)?([A-Za-z_]\w*)\s+[\"']", line)
+    if m:
+        name = m.group(1)
+        fix = difflib.get_close_matches(name, ["input", "print", "int", "len"], n=1, cutoff=0.6)
+        tips = ["❓ אחרי %s חסרים סוגריים. כל פקודה מקבלת את מה שבתוכה בתוך סוגריים: input(\"...\")." % name]
+        if fix and fix[0] != name:
+            tips.append("💡 וגם הכתיב: הפקודה נקראת %s (ולא %s)." % (fix[0], name))
+        return tips
+    # "text"name  or  name"text"  -> two things side by side without a comma
+    if "forgot a comma" in msg or re.search(r"[\"']\s*[A-Za-z_\u0590-\u05FF(]|\w\s*[\"']", bare.replace('""', '"x"')):
+        if "forgot a comma" in msg:
+            return ["❓ פייתון אומרת: \"Perhaps you forgot a comma?\" (אולי שכחת פסיק?). יש כאן שני דברים צמודים בלי פסיק ביניהם.",
+                    "💡 כשמדפיסים כמה דברים, מפרידים ביניהם בפסיק: print(\"ממש כיף לגור ב:\", city)"]
+    return None
+
+
 def explain_error(code, stderr, stdin=""):
     """Hebrew explanation for a Python error. Returns a list of lines."""
     if not stderr:
@@ -89,6 +144,8 @@ def explain_error(code, stderr, stdin=""):
     elif etype == "SyntaxError" and re.search(r"^\s*(pip3?|python -m pip)\s", code, re.M):
         out.append("❓ pip היא לא פקודה של פייתון, אלא פקודה של חלון הפקודות (CMD).")
         out.append("💡 כאן בתוכנה: כתוב את שורת ה-pip לבד בתא, בלי קוד פייתון אחר, והרץ. אחר כך, בתא חדש, כתוב import.")
+    elif etype == "SyntaxError" and text and _syntax_hint(text, msg):
+        out.extend(_syntax_hint(text, msg))
     elif etype == "SyntaxError" or etype == "IndentationError" or etype == "TabError":
         low = msg.lower()
         if "expected ':'" in low:
@@ -126,6 +183,15 @@ def explain_error(code, stderr, stdin=""):
         elif "unsupported operand type" in msg and "'str'" in msg and "'int'" in msg:
             out.append("❓ ניסית לחשב עם טקסט ומספר ביחד.")
             out.append("💡 אם רצית חשבון, הפוך את הטקסט למספר עם int(...). אם רצית הדבקה, הפוך את המספר לטקסט עם str(...).")
+        elif re.search(r"not supported between instances of 'list' and '(int|float)'", msg):
+            out.append("❓ השווית רשימה שלמה למספר. פייתון לא יודעת אם \"כל הרשימה\" גדולה מ-40.")
+            loops = re.findall(r"for\s+(\w+)\s+in\s+(\w+)", code)
+            used = [(v, l) for v, l in loops if text and re.search(r"\b%s\b" % re.escape(l), text)]
+            if used:
+                v, l = used[0]
+                out.append("💡 בתוך הלולאה, הפריט הנוכחי נמצא ב-%s. כתוב %s במקום %s (שהוא כל הרשימה)." % (v, v, l))
+            else:
+                out.append("💡 בדוק פריט אחד: בתוך לולאה for item in my_list, השווה את item ולא את my_list.")
         elif "not supported between instances of 'str' and 'int'" in msg or "not supported between instances of 'int' and 'str'" in msg:
             out.append("❓ השווית טקסט למספר (למשל \"15\" < 20).")
             out.append("💡 המר קודם עם int(...). מה שמגיע מ-input, מקובץ או מ-adb הוא תמיד טקסט.")
@@ -157,7 +223,10 @@ def explain_error(code, stderr, stdin=""):
             elif m.group(1).strip() != m.group(1):
                 out.append("💡 יש רווחים או ירידת שורה. נקה עם .strip().")
             elif m.group(1) == "":
-                out.append("💡 הטקסט ריק. אולי הקלט ריק?")
+                out.append("💡 הטקסט ריק: לחצו Enter בלי להקליד כלום (או שבתיבת הקלט אין מספיק שורות). int יודע להפוך למספר רק ספרות, ו\"כלום\" הוא לא מספר.")
+                out.append("   אם הקלט יכול להיות ריק, שמור אותו כטקסט (בלי int) והשווה לטקסט: guess == \"8\".")
+            elif re.search(r"[\u0590-\u05FFA-Za-z]", m.group(1)):
+                out.append("💡 int יודע להפוך למספר רק ספרות (כמו \"2\"), ולא מילים (כמו \"%s\")." % m.group(1))
             else:
                 out.append("💡 בדוק מה בדיוק יש בפתק. אפשר להדפיס אותו עם print(repr(x)).")
         elif "not enough values to unpack" in msg or "too many values to unpack" in msg:
@@ -264,6 +333,24 @@ def explain_output(code, actual, expected):
     if a.lower() == e.lower():
         out.append("❓ כמעט! ההבדל הוא רק באותיות גדולות/קטנות.")
         return out
+    # almost the same text: point at the words that differ (e.g. "נשארה" instead of "נשארת")
+    if len(al) == len(el):
+        diffs = []
+        for x, y in zip(al, el):
+            if x == y:
+                continue
+            xw, yw = x.split(), y.split()
+            if len(xw) == len(yw) and difflib.SequenceMatcher(None, x, y).ratio() > 0.8:
+                diffs += [(p, q) for p, q in zip(xw, yw) if p != q]
+            else:
+                diffs = None
+                break
+        if diffs and len(diffs) <= 2:
+            out.append("❓ כמעט! הכול נכון חוץ מ%s: ציפינו ל-%s, ויצא %s." % (
+                "מילה אחת" if len(diffs) == 1 else "שתי מילים",
+                " ו-".join("\"%s\"" % q for p, q in diffs), " ו-".join("\"%s\"" % p for p, q in diffs)))
+            out.append("💡 הבדיקה משווה את הפלט אות אחרי אות, ולכן גם אות אחת שונה נחשבת טעות. העתק את הנוסח המדויק מהשאלה.")
+            return out
     if a.replace("'", '"') == e.replace("'", '"'):
         out.append("❓ כמעט! ההבדל הוא בסוג המרכאות.")
         return out
