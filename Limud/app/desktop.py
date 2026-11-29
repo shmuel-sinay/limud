@@ -376,6 +376,12 @@ class App:
         threading.Thread(target=work, daemon=True).start()
 
     # ---------- sidebar
+    def points(self):
+        n = 0
+        for st in (self.P.get("lessons") or {}).values():
+            n += sum(1 for v in (st.get("ans") or {}).values() if v) * 10 + (20 if st.get("done") else 0)
+        return n
+
     def refresh_nav(self, cur=None):
         nav = self.nav
         if isinstance(cur, tuple):
@@ -396,6 +402,8 @@ class App:
                 nav.tag_bind(tg, "<Button-1>", lambda e, a=action: self.nav_go(a))
                 nav.tag_bind(tg, "<Enter>", lambda e: nav.configure(cursor="hand2"))
                 nav.tag_bind(tg, "<Leave>", lambda e: nav.configure(cursor="arrow"))
+        pts = self.points()
+        add("⭐ %d נקודות · רמה %d" % (pts, pts // 200 + 1), None, ("head",))
         n_review = len(self.P.get("review") or [])
         add("🗺 מפת הקורס והתוכנית", "map", ("top",))
         add("↺ חזרה על טעויות" + (" (%d)" % n_review if n_review else ""), "review", ("top",))
@@ -642,7 +650,7 @@ class App:
                             self.save()
                     if s["t"] == "mc": self.mc_widget(steps_frame, s, answered, on_done)
                     elif s["t"] == "predict": self.predict_widget(steps_frame, s, answered, on_done, lambda k=key: (self.add_review(lid, k), self.save()))
-                    else: self.write_widget(steps_frame, s, answered, on_done)
+                    else: self.write_widget(steps_frame, s, answered, on_done, ("תרגיל כתיבה · " + s["tag"]) if s.get("tag") else "תרגיל כתיבה")
                     if not answered: return
             end = self.card(GOOD_SOFT, steps_frame)
             self.label(end, "🎉 סיימת את השיעור!", self.f_h, bg=GOOD_SOFT)

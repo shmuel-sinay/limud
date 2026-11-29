@@ -174,9 +174,16 @@
   function insert(t, s) { const a = t.selectionStart, b = t.selectionEnd; t.value = t.value.slice(0, a) + s + t.value.slice(b); t.selectionStart = t.selectionEnd = a + s.length; t.dispatchEvent(new Event("input")); }
 
   // ---------- sidebar ----------
+  function points() {
+    let n = 0;
+    Object.keys(P.lessons || {}).forEach(id => { const st = P.lessons[id]; n += Object.keys(st.ans || {}).filter(k => st.ans[k]).length * 10 + (st.done ? 20 : 0); });
+    return n;
+  }
   function renderSide(curId) {
     const reviewN = (P.review || []).length;
-    let h = '<a href="#/map" class="' + (curId === "map" ? "cur" : "") + '"><span class="mark">🗺</span>מפת הקורס והתוכנית</a>';
+    const pts = points();
+    let h = '<div style="padding:6px 16px 10px;font-weight:700;color:var(--accent)">⭐ ' + pts + ' נקודות · רמה ' + (Math.floor(pts / 200) + 1) + '</div>';
+    h += '<a href="#/map" class="' + (curId === "map" ? "cur" : "") + '"><span class="mark">🗺</span>מפת הקורס והתוכנית</a>';
     h += '<a href="#/review" class="' + (curId === "review" ? "cur" : "") + '"><span class="mark">↺</span>חזרה על טעויות' + (reviewN ? '<span class="badge">' + reviewN + "</span>" : "") + "</a>";
     h += '<a href="#/play" class="' + (curId === "play" ? "cur" : "") + '"><span class="mark">⌨</span>מגרש משחקים (קוד חופשי)</a>';
     h += '<a href="#/glossary" class="' + (curId === "glossary" ? "cur" : "") + '"><span class="mark">א</span>מילון מונחים</a>';
@@ -425,7 +432,7 @@
       };
       if (s.t === "mc") return mcWidget(s, { answered: !!st.ans[i], onDone });
       if (s.t === "predict") return predictWidget(s, { answered: !!st.ans[i], onDone, onWrong: () => { addReview(id, key); save(); } });
-      if (s.t === "write") return writeWidget(s, { answered: !!st.ans[i], onDone });
+      if (s.t === "write") return writeWidget(s, { answered: !!st.ans[i], onDone, tag: s.tag ? "תרגיל כתיבה · " + s.tag : undefined });
       return el("div", "card", "?");
     }
     renderUpTo();
