@@ -50,10 +50,10 @@
   function findLesson(id) { return allLessons().find(x => x.l.id === id); }
   function norm(s) { return String(s).replace(/\r/g, "").split("\n").map(x => x.replace(/\s+$/, "")).join("\n").trim(); }
 
-  async function runCode(code, stdin) {
+  async function runCode(code, stdin, expect) {
     if (!server) return { stdout: "", stderr: "אין חיבור לפייתון. כדי להריץ קוד, פתח את התוכנה דרך הקובץ START.bat", code: -2 };
     try {
-      const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, stdin: stdin || "" }) });
+      const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, stdin: stdin || "", expect: expect === undefined ? null : expect }) });
       return await r.json();
     } catch (e) { return { stdout: "", stderr: "החיבור לתוכנה נותק. האם חלון START.bat עדיין פתוח?", code: -2 }; }
   }
@@ -64,6 +64,7 @@
     if (res.stdout) h += lines(res.stdout);
     if (res.stderr) h += '<span class="err">' + lines(res.stderr) + "</span>";
     if (!res.stdout && !res.stderr) h += '<span class="meta">(התוכנית רצה ולא הדפיסה כלום)</span>';
+    if (res.advice && res.advice.length) h += '<span class="line" style="color:#ffd866;direction:rtl;text-align:right;font-family:var(--font);margin-top:8px">🧠 מה קרה כאן:</span>' + res.advice.map(a => '<span class="line" style="color:#ffd866;direction:rtl;text-align:right;font-family:var(--font)">' + esc(a) + '</span>').join("");
     if (res.code !== undefined && res.code >= 0) h += '<span class="meta line">קוד יציאה (exit code): ' + res.code + (res.code === 0 ? " = הצלחה" : " = הייתה שגיאה") + "</span>";
     box.innerHTML = h;
   }
@@ -329,7 +330,7 @@
     run.onclick = async () => {
       if (!server) { fb.hidden = false; fb.className = "fb bad"; fb.textContent = "כדי לבדוק אוטומטית צריך לפתוח את התוכנה דרך START.bat. אפשר לראות פתרון ולסמן ידנית."; sol.hidden = false; return; }
       run.disabled = true; out.hidden = false; out.textContent = "מריץ…";
-      const res = await runCode(ed.value, stdinBox ? stdinBox.value : (step.stdin || ""));
+      const res = await runCode(ed.value, stdinBox ? stdinBox.value : (step.stdin || ""), step.expect);
       renderOut(out, res); run.disabled = false;
       const problems = [];
       if (step.expect !== undefined && norm(res.stdout) !== norm(step.expect)) problems.push("הפלט עוד לא בדיוק מה שביקשנו.");

@@ -17,6 +17,8 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
+if APP_DIR not in sys.path:
+    sys.path.insert(0, APP_DIR)
 WEB_DIR = os.path.join(APP_DIR, "web")
 DATA_DIR = os.path.join(APP_DIR, "data")
 PROGRESS_FILE = os.path.join(DATA_DIR, "progress.json")
@@ -150,7 +152,17 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             return self._json({"error": "bad json"}, 400)
         if self.path == "/api/run":
-            return self._json(run_user_code(body.get("code", ""), body.get("stdin", "")))
+            code = body.get("code", "")
+            res = run_user_code(code, body.get("stdin", ""))
+            try:
+                from advice import explain_error, explain_output
+                adv = explain_error(code, res.get("stderr", ""))
+                if not res.get("stderr") and body.get("expect") is not None:
+                    adv = explain_output(code, res.get("stdout", ""), body["expect"])
+                res["advice"] = adv
+            except Exception:
+                res["advice"] = []
+            return self._json(res)
         if self.path == "/api/progress":
             with _progress_lock:
                 tmp = PROGRESS_FILE + ".tmp"

@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+import queue
 import threading
 import tkinter as tk
 from html.parser import HTMLParser
@@ -18,6 +19,7 @@ from tkinter import font as tkfont
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, APP_DIR)
 from server import run_user_code, install_python_for_user, PROGRESS_FILE  # noqa: E402
+from advice import explain_error, explain_output, explain_predict  # noqa: E402
 
 with open(os.path.join(APP_DIR, "course.json"), encoding="utf-8") as _f:
     COURSE = json.load(_f)
@@ -152,6 +154,7 @@ def gloss_for(tok, explain):
 class App:
     def __init__(self, root):
         self.root = root
+        self.results = queue.Queue()
         self.P = {"lessons": {}, "review": [], "playground": "", "last": None, "fs": 17}
         self.load()
         self.fs = max(10, int(round((self.P.get("fs") or 17) * 0.72)))
@@ -192,6 +195,7 @@ class App:
         root.bind_all("<MouseWheel>", self.on_wheel)
         root.bind_all("<Button-4>", lambda e: self.canvas.yview_scroll(-3, "units"))
         root.bind_all("<Button-5>", lambda e: self.canvas.yview_scroll(3, "units"))
+        self.poll_results()
         last = self.P.get("last")
         if last and self.find(last): self.show_lesson(last)
         else: self.show_map()
@@ -355,9 +359,10 @@ class App:
     def output_box(self, parent):
         t = tk.Text(parent, font=self.f_code, bg=OUT_BG, fg="#e8e8e8", wrap="char", bd=0, padx=10, pady=8, height=1)
         t.tag_configure("err", foreground="#ff8a80"); t.tag_configure("meta", foreground="#8b93a1")
+        t.tag_configure("adv", foreground="#ffd866", justify="right", font=self.f_body, spacing1=3)
         return t
 
-    def show_output(self, box, res):
+    def show_output(self, box, res, src=None):
         box.configure(state="normal"); box.delete("1.0", "end")
         if res.get("stdout"): box.insert("end", res["stdout"].rstrip("\n") + "\n")
         if res.get("stderr"): box.insert("end", res["stderr"].rstrip("\n") + "\n", "err")
@@ -365,15 +370,37 @@ class App:
         code = res.get("code", 0)
         if code is not None and code >= 0:
             box.insert("end", "exit code: %d %s" % (code, "= הצלחה" if code == 0 else "= הייתה שגיאה"), "meta")
+        if src is not None and res.get("stderr"):
+            lines = explain_error(src, res["stderr"])
+            if lines:
+                box.insert("end", "\n\n🧠 מה קרה כאן:\n", "adv")
+                box.insert("end", "\n".join(lines), "adv")
         box.configure(state="disabled")
         if not box.winfo_ismapped(): box.pack(fill="x", pady=4)
         self.fit(box)
 
     def run_async(self, code, stdin, done):
+        """Runs code in a background thread; the result is handed back to the
+        UI thread through a queue (Tk must only be touched from the UI thread)."""
         def work():
-            res = run_user_code(code, stdin or "")
-            self.root.after(0, lambda: done(res))
+            try:
+                res = run_user_code(code, stdin or "")
+            except Exception as e:
+                res = {"stdout": "", "stderr": "שגיאה פנימית בהרצה: %s" % e, "code": -1}
+            self.results.put((done, res))
         threading.Thread(target=work, daemon=True).start()
+
+    def poll_results(self):
+        try:
+            while True:
+                done, res = self.results.get_nowait()
+                try:
+                    done(res)
+                except Exception as e:
+                    print("callback failed:", e)
+        except queue.Empty:
+            pass
+        self.root.after(80, self.poll_results)
 
     # ---------- sidebar
     def points(self):
@@ -484,7 +511,8 @@ class App:
             if ok:
                 fb.configure(text="✓ מדויק! " + plain(s.get("why", "")), fg=GOOD); bc.configure(state="disabled"); on_done(True)
             else:
-                fb.configure(text="✗ לא בדיוק. שים לב לכל תו, לרווחים ולשורות." + (" רמז: " + plain(s["hint"]) if s.get("hint") else ""), fg=BAD)
+                tips = explain_predict(val, s["answer"])
+                fb.configure(text="✗ " + (" ".join(tips) if tips else "לא בדיוק. שים לב לכל תו, לרווחים ולשורות.") + (" רמז: " + plain(s["hint"]) if s.get("hint") else ""), fg=BAD)
                 on_wrong()
                 if tries[0] >= 2: br.pack(side="right", padx=4)
 
@@ -514,17 +542,18 @@ class App:
 
         def done(res):
             brun.configure(state="normal")
-            self.show_output(out, res)
             code = ed.get("1.0", "end-1c")
+            self.show_output(out, res, code)
             problems = []
-            if "expect" in s and norm(res.get("stdout", "")) != norm(s["expect"]):
-                problems.append("הפלט עוד לא בדיוק מה שביקשנו. צריך לצאת:\n" + s["expect"])
+            if "expect" in s and norm(res.get("stdout", "")) != norm(s["expect"]) and not res.get("stderr"):
+                problems.extend(explain_output(code, res.get("stdout", ""), s["expect"]) or ["הפלט עוד לא בדיוק מה שביקשנו."])
+                problems.append("הפלט שצריך לצאת:\n" + s["expect"])
             for rule in s.get("codeHas", []):
                 if not re.search(rule["re"], code, re.M): problems.append(plain(rule["msg"]))
             for rule in s.get("outHas", []):
                 if not re.search(rule["re"], res.get("stdout", ""), re.M): problems.append(plain(rule["msg"]))
             if res.get("stderr") and not s.get("allowError"):
-                problems.insert(0, "התוכנית נעצרה עם שגיאה. קרא את השורה האחרונה של השגיאה.")
+                problems.insert(0, "התוכנית נעצרה עם שגיאה. ההסבר מופיע בצהוב, מתחת לפלט.")
             if not problems:
                 fb.configure(text="✓ מצוין! עובד. " + plain(s.get("why", "")), fg=GOOD); on_done(True)
             else:
@@ -571,7 +600,7 @@ class App:
                 def run():
                     brun.configure(state="disabled")
                     code = state["ed"].get("1.0", "end-1c") if state["ed"] else s["code"]
-                    self.run_async(code, sin.get("1.0", "end-1c") if sin else "", lambda res: (brun.configure(state="normal"), self.show_output(out, res)))
+                    self.run_async(code, sin.get("1.0", "end-1c") if sin else "", lambda res, c=code: (brun.configure(state="normal"), self.show_output(out, res, c)))
 
                 def edit():
                     if state["ed"] is None:
@@ -724,7 +753,7 @@ class App:
         def run():
             self.P["playground"] = ed.get("1.0", "end-1c"); self.save()
             b.configure(state="disabled")
-            self.run_async(self.P["playground"], sin.get("1.0", "end-1c"), lambda res: (b.configure(state="normal"), self.show_output(out, res)))
+            self.run_async(self.P["playground"], sin.get("1.0", "end-1c"), lambda res: (b.configure(state="normal"), self.show_output(out, res, self.P["playground"])))
         b = self.button(r, "▶ הרץ", run, True)
 
     def show_glossary(self):
