@@ -165,10 +165,16 @@ class App:
         # sidebar (right)
         side = tk.Frame(root, bg=PANEL, width=300); side.pack(side="right", fill="y")
         sb = tk.Scrollbar(side); sb.pack(side="left", fill="y")
-        self.nav = tk.Listbox(side, font=self.f_body, bg=PANEL, fg=INK, bd=0, highlightthickness=0, activestyle="none",
-                              justify="right", width=44, selectbackground=ACCENT_SOFT, selectforeground=ACCENT, yscrollcommand=sb.set)
+        self.nav = tk.Text(side, font=self.f_body, bg=PANEL, fg=INK, bd=0, highlightthickness=0, wrap="word",
+                           width=32, padx=10, pady=8, cursor="arrow", yscrollcommand=sb.set)
         self.nav.pack(side="right", fill="y", expand=True); sb.config(command=self.nav.yview)
-        self.nav.bind("<<ListboxSelect>>", self.on_nav)
+        self.nav.tag_configure("item", justify="right", spacing1=3, spacing3=3, rmargin=4)
+        self.nav.tag_configure("top", justify="right", spacing1=4, spacing3=4, font=self.f_body)
+        self.nav.tag_configure("head", justify="right", spacing1=12, spacing3=4, font=self.f_bold, foreground=ACCENT)
+        self.nav.tag_configure("done", foreground=GOOD)
+        self.nav.tag_configure("cur", background=ACCENT_SOFT, foreground=ACCENT)
+        self.nav.tag_configure("small", justify="right", font=self.f_small, foreground=MUTED, spacing3=6)
+        self.open_unit = None
         # info panel (bottom) for word / line explanations
         self.info = tk.Text(root, height=5, font=self.f_body, bg=NOTE_BG, fg=INK, wrap="word", bd=0, padx=12, pady=8)
         self.info.pack(side="bottom", fill="x")
@@ -186,7 +192,6 @@ class App:
         root.bind_all("<MouseWheel>", self.on_wheel)
         root.bind_all("<Button-4>", lambda e: self.canvas.yview_scroll(-3, "units"))
         root.bind_all("<Button-5>", lambda e: self.canvas.yview_scroll(3, "units"))
-        self.nav_actions = []
         last = self.P.get("last")
         if last and self.find(last): self.show_lesson(last)
         else: self.show_map()
@@ -227,7 +232,7 @@ class App:
     # ---------- generic widgets
     def on_wheel(self, e):
         w = e.widget
-        if isinstance(w, tk.Text) and str(w) == str(self.info): return
+        if str(w) in (str(self.info), str(self.nav)): return
         self.canvas.yview_scroll(int(-e.delta / 120) * 3, "units")
 
     def clear(self):
@@ -372,39 +377,53 @@ class App:
 
     # ---------- sidebar
     def refresh_nav(self, cur=None):
-        self.nav.delete(0, "end"); self.nav_actions = []
+        nav = self.nav
+        if isinstance(cur, tuple):
+            f = self.find(cur[1])
+            if f: self.open_unit = f[0]["num"]
+        nav.configure(state="normal"); nav.delete("1.0", "end")
+        counter = [0]
+        cur_index = [None]
 
-        def add(text, action, color=None, bold=False):
-            self.nav.insert("end", text)
-            i = self.nav.size() - 1
-            if color: self.nav.itemconfig(i, fg=color)
-            self.nav_actions.append(action)
-            if action == cur: self.nav.selection_set(i); self.nav.see(i)
+        def add(text, action, tags=("item",)):
+            counter[0] += 1
+            tg = "n%d" % counter[0]
+            all_tags = list(tags) + [tg]
+            if action is not None and action == cur:
+                all_tags.append("cur"); cur_index[0] = nav.index("end-1c")
+            nav.insert("end", text + "\n", tuple(all_tags))
+            if action is not None:
+                nav.tag_bind(tg, "<Button-1>", lambda e, a=action: self.nav_go(a))
+                nav.tag_bind(tg, "<Enter>", lambda e: nav.configure(cursor="hand2"))
+                nav.tag_bind(tg, "<Leave>", lambda e: nav.configure(cursor="arrow"))
         n_review = len(self.P.get("review") or [])
-        add("🗺  מפת הקורס והתוכנית", "map")
-        add("↺  חזרה על טעויות" + (" (%d)" % n_review if n_review else ""), "review")
-        add("⌨  מגרש משחקים", "play")
-        add("א  מילון מונחים", "glossary")
-        add("⚙  הגדרות", "settings")
+        add("🗺 מפת הקורס והתוכנית", "map", ("top",))
+        add("↺ חזרה על טעויות" + (" (%d)" % n_review if n_review else ""), "review", ("top",))
+        add("⌨ מגרש משחקים", "play", ("top",))
+        add("א מילון מונחים", "glossary", ("top",))
+        add("⚙ הגדרות", "settings", ("top",))
         for u in UNITS:
             done = sum(1 for l in u["lessons"] if self.st(l["id"])["done"])
-            add("", None)
-            add("יחידה %d: %s  (%d/%d)" % (u["num"], u["title"], done, len(u["lessons"])), None, color=ACCENT)
-            for l in u["lessons"]:
-                d = self.st(l["id"])["done"]
-                add(("✓ " if d else "○ ") + l["title"], ("l", l["id"]), color=GOOD if d else None)
+            is_open = u["num"] == self.open_unit
+            add(("▾ " if is_open else "◂ ") + "יחידה %d: %s" % (u["num"], u["title"]), ("u", u["num"]), ("head",))
+            add("%d מתוך %d שיעורים" % (done, len(u["lessons"])), None, ("small",))
+            if is_open:
+                for l in u["lessons"]:
+                    d = self.st(l["id"])["done"]
+                    add(("✓ " if d else "○ ") + l["title"], ("l", l["id"]), ("item", "done") if d else ("item",))
+        nav.configure(state="disabled")
+        if cur_index[0]: nav.see(cur_index[0])
 
-    def on_nav(self, _e):
-        sel = self.nav.curselection()
-        if not sel: return
-        a = self.nav_actions[sel[0]]
-        if a is None: return
+    def nav_go(self, a):
         if a == "map": self.show_map()
         elif a == "review": self.show_review()
         elif a == "play": self.show_play()
         elif a == "glossary": self.show_glossary()
         elif a == "settings": self.show_settings()
-        elif isinstance(a, tuple): self.show_lesson(a[1])
+        elif a[0] == "u":
+            self.open_unit = None if self.open_unit == a[1] else a[1]
+            y = self.nav.yview()[0]; self.refresh_nav(None); self.nav.yview_moveto(y)
+        elif a[0] == "l": self.show_lesson(a[1])
 
     # ---------- quiz widgets
     def mc_widget(self, parent, s, answered, on_done, tag="שאלה"):
