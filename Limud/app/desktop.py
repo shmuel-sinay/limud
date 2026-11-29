@@ -1,0 +1,762 @@
+# -*- coding: utf-8 -*-
+"""
+Limud - desktop version (tkinter). No browser and no internet needed.
+Reads the lessons from course.json (exported from the web version with
+tools/export_lessons.js) and runs code with the bundled Python.
+Progress is shared with the browser version (data/progress.json).
+"""
+import json
+import os
+import re
+import sys
+import threading
+import tkinter as tk
+from html.parser import HTMLParser
+from tkinter import messagebox
+from tkinter import font as tkfont
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, APP_DIR)
+from server import run_user_code, install_python_for_user, PROGRESS_FILE  # noqa: E402
+
+with open(os.path.join(APP_DIR, "course.json"), encoding="utf-8") as _f:
+    COURSE = json.load(_f)
+UNITS = COURSE["units"]
+GL = COURSE["glossary"]
+
+# ---------------------------------------------------------------- colors
+BG = "#f6f4ef"; PANEL = "#ffffff"; INK = "#1f2328"; MUTED = "#646a73"; LINE = "#e3dfd6"
+ACCENT = "#2f6f5e"; ACCENT_SOFT = "#e3f0ec"; WARN_SOFT = "#fbeee4"
+GOOD = "#1f7a43"; GOOD_SOFT = "#e6f4ea"; BAD = "#b42318"; BAD_SOFT = "#fdecea"
+CODE_BG = "#1e2229"; CODE_INK = "#e6e6e6"; OUT_BG = "#0f1115"; NOTE_BG = "#fff8d6"
+TOKEN_COLORS = {"k": "#ff9e64", "s": "#9ece6a", "n": "#e0af68", "c": "#7f8796", "b": "#7dcfff", "o": "#c0caf5", "f": "#bb9af7", "id": CODE_INK, "x": CODE_INK}
+QUIZ = {"mc", "predict", "write"}
+
+
+# ---------------------------------------------------------------- html -> blocks
+class _H2B(HTMLParser):
+    """Turns the lesson HTML into simple blocks: (kind, text). Inline styling is
+    dropped on purpose: in Tk, mixing styles inside a Hebrew line breaks the
+    right-to-left word order on screen."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.blocks, self.buf, self.kind = [], "", "p"
+        self.lists, self.row, self.cell, self.in_code = [], None, None, False
+
+    def flush(self, kind=None):
+        text = self.buf
+        if self.in_code:
+            for line in text.strip("\n").split("\n"):
+                self.blocks.append(("code", line))
+        else:
+            text = re.sub(r"\s+", " ", text).strip()
+            if text:
+                self.blocks.append((kind or self.kind, text))
+        self.buf = ""
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in ("p", "h3", "h2"):
+            self.flush(); self.kind = "h" if tag != "p" else "p"
+        elif tag == "br":
+            self.flush()
+        elif tag in ("ul", "ol"):
+            self.flush(); self.lists.append([tag, 0])
+        elif tag == "li":
+            self.flush()
+            if self.lists:
+                self.lists[-1][1] += 1
+                self.buf = ("• " if self.lists[-1][0] == "ul" else "%d. " % self.lists[-1][1])
+        elif tag == "tr":
+            self.flush(); self.row = []
+        elif tag in ("td", "th"):
+            self.cell = ""
+        elif tag == "div" and "code" in (a.get("class") or ""):
+            self.flush(); self.in_code = True
+
+    def handle_endtag(self, tag):
+        if tag in ("p", "h3", "h2", "li"):
+            self.flush(); self.kind = "p"
+        elif tag in ("td", "th") and self.row is not None:
+            self.row.append(re.sub(r"\s+", " ", self.cell or "").strip()); self.cell = None
+        elif tag == "tr" and self.row is not None:
+            self.blocks.append(("row", "  │  ".join(self.row))); self.row = None
+        elif tag in ("ul", "ol"):
+            self.flush()
+            if self.lists:
+                self.lists.pop()
+        elif tag == "div" and self.in_code:
+            self.flush(); self.in_code = False
+
+    def handle_data(self, data):
+        if self.cell is not None:
+            self.cell += data
+        else:
+            self.buf += data
+
+
+def html_blocks(s):
+    p = _H2B(); p.feed(s or ""); p.flush(); return p.blocks
+
+
+def plain(s):
+    return " ".join(t for _, t in html_blocks(s))
+
+
+def norm(s):
+    return "\n".join(x.rstrip() for x in str(s).replace("\r", "").split("\n")).strip()
+
+
+# ---------------------------------------------------------------- tokenizer (same as web)
+KW = set("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield".split())
+BI = set("print input len range str int float bool list dict set tuple type open sorted sum min max abs round enumerate zip isinstance exit".split())
+TOK_RE = re.compile(r"""(#[^\n]*)|([rRbBfF]{0,2}(?:\"\"\"[\s\S]*?\"\"\"|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'))|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][A-Za-z0-9_]*)|(==|!=|<=|>=|\+=|-=|\*=|//|\*\*|->|[-+*/%=<>()\[\]{}:,.;@])|(\s+)|(\S)""")
+
+
+def tokenize(src):
+    out = []
+    for m in TOK_RE.finditer(src):
+        c, s, n, i, o, w, x = m.groups()
+        if c: out.append(["c", c])
+        elif s: out.append(["s", s])
+        elif n: out.append(["n", n])
+        elif i: out.append(["k" if i in KW else "b" if i in BI else "id", i])
+        elif o: out.append(["o", o])
+        elif w: out.append(["ws", w])
+        else: out.append(["x", x])
+    for idx, t in enumerate(out):
+        if t[0] == "id":
+            j = idx + 1
+            while j < len(out) and out[j][0] == "ws": j += 1
+            t.append(j < len(out) and out[j][1] == "(")
+            t.append(idx > 0 and out[idx - 1][1] == ".")
+    return out
+
+
+def gloss_for(tok, explain):
+    kind, v = tok[0], tok[1]
+    if v in explain:
+        e = explain[v]; return {"what": e} if isinstance(e, str) else e
+    if kind == "s":
+        return GL.get("__fstring" if v[:1] in "fF" else "__bytes" if v[:1] in "bB" else "__string")
+    if kind == "n": return GL.get("__number")
+    if kind == "c": return GL.get("__comment")
+    if v in GL: return GL[v]
+    if kind == "id" and len(tok) > 3 and tok[3] and "." + v in GL: return GL["." + v]
+    if kind == "id": return GL["__userfunc"] if tok[2] else GL["__name"]
+    return None
+
+
+# ---------------------------------------------------------------- app
+class App:
+    def __init__(self, root):
+        self.root = root
+        self.P = {"lessons": {}, "review": [], "playground": "", "last": None, "fs": 17}
+        self.load()
+        self.fs = max(10, int(round((self.P.get("fs") or 17) * 0.72)))
+        root.title("לימוד – תכנות מאפס")
+        root.geometry("1200x800")
+        root.configure(bg=BG)
+        self.f_body = ("Segoe UI", self.fs); self.f_bold = ("Segoe UI", self.fs, "bold")
+        self.f_h1 = ("Segoe UI", self.fs + 8, "bold"); self.f_h = ("Segoe UI", self.fs + 2, "bold")
+        self.f_small = ("Segoe UI", self.fs - 2); self.f_code = ("Consolas", self.fs)
+
+        # sidebar (right)
+        side = tk.Frame(root, bg=PANEL, width=300); side.pack(side="right", fill="y")
+        sb = tk.Scrollbar(side); sb.pack(side="left", fill="y")
+        self.nav = tk.Listbox(side, font=self.f_body, bg=PANEL, fg=INK, bd=0, highlightthickness=0, activestyle="none",
+                              justify="right", width=44, selectbackground=ACCENT_SOFT, selectforeground=ACCENT, yscrollcommand=sb.set)
+        self.nav.pack(side="right", fill="y", expand=True); sb.config(command=self.nav.yview)
+        self.nav.bind("<<ListboxSelect>>", self.on_nav)
+        # info panel (bottom) for word / line explanations
+        self.info = tk.Text(root, height=5, font=self.f_body, bg=NOTE_BG, fg=INK, wrap="word", bd=0, padx=12, pady=8)
+        self.info.pack(side="bottom", fill="x")
+        self.info.tag_configure("r", justify="right"); self.info.tag_configure("w", justify="left", font=("Consolas", self.fs + 1, "bold"))
+        self.set_info("👆 לחץ על מילה בקוד, או על שורה מוסברת, וההסבר יופיע כאן.")
+        # scrollable main area
+        wrap = tk.Frame(root, bg=BG); wrap.pack(side="left", fill="both", expand=True)
+        self.canvas = tk.Canvas(wrap, bg=BG, highlightthickness=0)
+        vs = tk.Scrollbar(wrap, command=self.canvas.yview); vs.pack(side="left", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True); self.canvas.configure(yscrollcommand=vs.set)
+        self.body = tk.Frame(self.canvas, bg=BG)
+        self.win = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
+        self.body.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfig(self.win, width=e.width))
+        root.bind_all("<MouseWheel>", self.on_wheel)
+        root.bind_all("<Button-4>", lambda e: self.canvas.yview_scroll(-3, "units"))
+        root.bind_all("<Button-5>", lambda e: self.canvas.yview_scroll(3, "units"))
+        self.nav_actions = []
+        last = self.P.get("last")
+        if last and self.find(last): self.show_lesson(last)
+        else: self.show_map()
+
+    # ---------- persistence
+    def load(self):
+        try:
+            with open(PROGRESS_FILE, encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d, dict) and "lessons" in d: self.P.update(d)
+        except Exception:
+            pass
+
+    def save(self):
+        try:
+            tmp = PROGRESS_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.P, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, PROGRESS_FILE)
+        except Exception as e:
+            print("save failed:", e)
+
+    def st(self, lid):
+        L = self.P.setdefault("lessons", {})
+        if lid not in L: L[lid] = {"done": False, "ans": {}, "pre": None}
+        L[lid].setdefault("ans", {})
+        return L[lid]
+
+    def find(self, lid):
+        for u in UNITS:
+            for l in u["lessons"]:
+                if l["id"] == lid: return u, l
+        return None
+
+    def all_lessons(self):
+        return [(u, l) for u in UNITS for l in u["lessons"]]
+
+    # ---------- generic widgets
+    def on_wheel(self, e):
+        w = e.widget
+        if isinstance(w, tk.Text) and str(w) == str(self.info): return
+        self.canvas.yview_scroll(int(-e.delta / 120) * 3, "units")
+
+    def clear(self):
+        for c in self.body.winfo_children(): c.destroy()
+        self.canvas.yview_moveto(0)
+
+    def card(self, bg=PANEL, parent=None):
+        f = tk.Frame(parent or self.body, bg=bg, highlightbackground=LINE, highlightthickness=1, padx=14, pady=10)
+        f.pack(fill="x", padx=24, pady=7)
+        return f
+
+    def fit(self, t):
+        def _fit(_=None):
+            try:
+                r = t.count("1.0", "end", "update", "ypixels")
+                px = r[0] if isinstance(r, tuple) else r
+                ls = tkfont.Font(root=t, font=t.cget("font")).metrics("linespace") or 16
+                n = max(1, -(-int(px or 0) // ls))
+                if int(t.cget("height")) != n: t.configure(height=n)
+            except tk.TclError:
+                pass
+        last_w = [0]
+
+        def _on_conf(e):
+            if e.width != last_w[0]:
+                last_w[0] = e.width; t.after_idle(_fit)
+        t.bind("<Configure>", _on_conf, add="+")
+        for ms in (30, 150, 500, 1200):
+            t.after(ms, _fit)
+
+    def rich(self, parent, html, bg=PANEL):
+        t = tk.Text(parent, font=self.f_body, bg=bg, fg=INK, wrap="word", bd=0, highlightthickness=0, height=1, padx=2, cursor="arrow")
+        t.tag_configure("p", justify="right", spacing1=2, spacing3=4)
+        t.tag_configure("h", justify="right", font=self.f_h, spacing1=4, spacing3=4)
+        t.tag_configure("row", justify="right", spacing3=2)
+        t.tag_configure("code", justify="left", font=self.f_code, background="#efece5", lmargin1=8, lmargin2=8)
+        for kind, text in html_blocks(html):
+            t.insert("end", text + "\n", kind if kind in ("p", "h", "row", "code") else "p")
+        t.delete("end-2c", "end-1c")
+        t.configure(state="disabled"); t.pack(fill="x"); self.fit(t)
+        return t
+
+    def label(self, parent, text, font=None, fg=INK, bg=PANEL):
+        lb = tk.Label(parent, text=text, font=font or self.f_body, fg=fg, bg=bg, justify="right", anchor="e", wraplength=800)
+        lb.pack(fill="x")
+        lb.bind("<Configure>", lambda e: lb.configure(wraplength=max(200, e.width - 10)))
+        return lb
+
+    def button(self, parent, text, cmd, primary=False):
+        b = tk.Button(parent, text=text, command=cmd, font=self.f_body, bg=ACCENT if primary else PANEL,
+                      fg="white" if primary else INK, activebackground=ACCENT_SOFT, relief="groove", padx=10, pady=2, cursor="hand2")
+        b.pack(side="right", padx=4, pady=4)
+        return b
+
+    def row(self, parent, bg=PANEL):
+        r = tk.Frame(parent, bg=bg); r.pack(fill="x"); return r
+
+    def set_info(self, text, word=None):
+        self.info.configure(state="normal"); self.info.delete("1.0", "end")
+        if word: self.info.insert("end", word + "\n", "w")
+        self.info.insert("end", text, "r"); self.info.configure(state="disabled")
+
+    def show_gloss(self, tok, explain):
+        g = gloss_for(tok, explain or {})
+        if not g: return self.set_info("אין עדיין הסבר לסימן הזה.", tok[1])
+        parts = []
+        if g.get("say"): parts.append("מבטאים: " + g["say"])
+        if g.get("lit"): parts.append("תרגום מילולי: " + g["lit"])
+        if g.get("what"): parts.append(plain(g["what"]))
+        if g.get("ex"): parts.append("דוגמה:\n" + g["ex"])
+        self.set_info("\n".join(parts), tok[1][:60])
+
+    def code_view(self, parent, src, explain=None):
+        t = tk.Text(parent, font=self.f_code, bg=CODE_BG, fg=CODE_INK, wrap="char", bd=0, padx=10, pady=8, height=1, insertbackground="white", cursor="arrow")
+        for k, col in TOKEN_COLORS.items(): t.tag_configure("c_" + k, foreground=col)
+        t.tag_configure("sel_tok", background="#5a5320")
+        for i, tok in enumerate(tokenize(src)):
+            if tok[0] == "ws":
+                t.insert("end", tok[1]); continue
+            tag = "t%d" % i
+            color = "c_f" if tok[0] == "id" and tok[2] else "c_" + tok[0]
+            t.insert("end", tok[1], (color, tag))
+            t.tag_bind(tag, "<Button-1>", lambda e, tk_=tok, tg=tag: (t.tag_remove("sel_tok", "1.0", "end"), t.tag_add("sel_tok", tg + ".first", tg + ".last"), self.show_gloss(tk_, explain)))
+            t.tag_bind(tag, "<Enter>", lambda e: t.configure(cursor="hand2"))
+            t.tag_bind(tag, "<Leave>", lambda e: t.configure(cursor="arrow"))
+        t.configure(state="disabled"); t.pack(fill="x", pady=4); self.fit(t)
+        return t
+
+    def lines_view(self, parent, src, notes):
+        t = tk.Text(parent, font=self.f_code, bg=CODE_BG, fg=CODE_INK, wrap="char", bd=0, padx=10, pady=8, height=1, cursor="arrow")
+        t.tag_configure("sel_ln", background="#5a5320")
+        for i, line in enumerate(src.split("\n")):
+            n = (notes or {}).get(str(i + 1))
+            tag = "l%d" % i
+            t.insert("end", (line or " ") + ("\n" if i < src.count("\n") else ""), (tag,))
+            if n:
+                t.tag_bind(tag, "<Button-1>", lambda e, tg=tag, nn=n, k=i: (t.tag_remove("sel_ln", "1.0", "end"), t.tag_add("sel_ln", tg + ".first", tg + ".last"), self.set_info(plain(nn), "שורה %d" % (k + 1))))
+                t.tag_bind(tag, "<Enter>", lambda e: t.configure(cursor="hand2"))
+                t.tag_bind(tag, "<Leave>", lambda e: t.configure(cursor="arrow"))
+        t.configure(state="disabled"); t.pack(fill="x", pady=4); self.fit(t)
+        return t
+
+    def editor(self, parent, value, rows=None):
+        t = tk.Text(parent, font=self.f_code, bg=CODE_BG, fg=CODE_INK, insertbackground="white", wrap="none", undo=True,
+                    bd=0, padx=10, pady=8, height=rows or max(4, value.count("\n") + 2))
+        t.insert("1.0", value)
+
+        def on_tab(e):
+            t.insert("insert", "    "); return "break"
+
+        def on_enter(e):
+            line = t.get("insert linestart", "insert")
+            ind = re.match(r"\s*", line).group(0)
+            if line.rstrip().endswith(":"): ind += "    "
+            t.insert("insert", "\n" + ind); t.see("insert"); return "break"
+        t.bind("<Tab>", on_tab); t.bind("<Return>", on_enter)
+        t.pack(fill="x", pady=4)
+        return t
+
+    def output_box(self, parent):
+        t = tk.Text(parent, font=self.f_code, bg=OUT_BG, fg="#e8e8e8", wrap="char", bd=0, padx=10, pady=8, height=1)
+        t.tag_configure("err", foreground="#ff8a80"); t.tag_configure("meta", foreground="#8b93a1")
+        return t
+
+    def show_output(self, box, res):
+        box.configure(state="normal"); box.delete("1.0", "end")
+        if res.get("stdout"): box.insert("end", res["stdout"].rstrip("\n") + "\n")
+        if res.get("stderr"): box.insert("end", res["stderr"].rstrip("\n") + "\n", "err")
+        if not res.get("stdout") and not res.get("stderr"): box.insert("end", "(התוכנית רצה ולא הדפיסה כלום)\n", "meta")
+        code = res.get("code", 0)
+        if code is not None and code >= 0:
+            box.insert("end", "exit code: %d %s" % (code, "= הצלחה" if code == 0 else "= הייתה שגיאה"), "meta")
+        box.configure(state="disabled")
+        if not box.winfo_ismapped(): box.pack(fill="x", pady=4)
+        self.fit(box)
+
+    def run_async(self, code, stdin, done):
+        def work():
+            res = run_user_code(code, stdin or "")
+            self.root.after(0, lambda: done(res))
+        threading.Thread(target=work, daemon=True).start()
+
+    # ---------- sidebar
+    def refresh_nav(self, cur=None):
+        self.nav.delete(0, "end"); self.nav_actions = []
+
+        def add(text, action, color=None, bold=False):
+            self.nav.insert("end", text)
+            i = self.nav.size() - 1
+            if color: self.nav.itemconfig(i, fg=color)
+            self.nav_actions.append(action)
+            if action == cur: self.nav.selection_set(i); self.nav.see(i)
+        n_review = len(self.P.get("review") or [])
+        add("🗺  מפת הקורס והתוכנית", "map")
+        add("↺  חזרה על טעויות" + (" (%d)" % n_review if n_review else ""), "review")
+        add("⌨  מגרש משחקים", "play")
+        add("א  מילון מונחים", "glossary")
+        add("⚙  הגדרות", "settings")
+        for u in UNITS:
+            done = sum(1 for l in u["lessons"] if self.st(l["id"])["done"])
+            add("", None)
+            add("יחידה %d: %s  (%d/%d)" % (u["num"], u["title"], done, len(u["lessons"])), None, color=ACCENT)
+            for l in u["lessons"]:
+                d = self.st(l["id"])["done"]
+                add(("✓ " if d else "○ ") + l["title"], ("l", l["id"]), color=GOOD if d else None)
+
+    def on_nav(self, _e):
+        sel = self.nav.curselection()
+        if not sel: return
+        a = self.nav_actions[sel[0]]
+        if a is None: return
+        if a == "map": self.show_map()
+        elif a == "review": self.show_review()
+        elif a == "play": self.show_play()
+        elif a == "glossary": self.show_glossary()
+        elif a == "settings": self.show_settings()
+        elif isinstance(a, tuple): self.show_lesson(a[1])
+
+    # ---------- quiz widgets
+    def mc_widget(self, parent, s, answered, on_done, tag="שאלה"):
+        c = self.card(parent=parent)
+        self.label(c, tag, self.f_small, ACCENT)
+        self.rich(c, s["q"])
+        if s.get("code"): self.code_view(c, s["code"], s.get("explain"))
+        fb = self.label(c, "", self.f_body)
+        buttons = []
+
+        def pick(i):
+            ok = i == s["a"]
+            b = buttons[i]
+            if ok:
+                b.configure(bg=GOOD_SOFT)
+                for x in buttons: x.configure(state="disabled")
+                fb.configure(text="✓ נכון! " + plain(s.get("why", "")), fg=GOOD)
+            else:
+                b.configure(bg=BAD_SOFT, state="disabled")
+                w = (s.get("wrong") or {}).get(str(i)) if isinstance(s.get("wrong"), dict) else None
+                fb.configure(text="✗ לא בדיוק. " + (plain(w) if w else "נסה שוב."), fg=BAD)
+            on_done(ok)
+        for i, o in enumerate(s["opts"]):
+            b = tk.Button(c, text=plain(o), font=self.f_body, bg=PANEL, fg=INK, anchor="e", justify="right", relief="groove",
+                          padx=10, pady=4, cursor="hand2", command=lambda k=i: pick(k), wraplength=760)
+            b.pack(fill="x", pady=2, before=fb)
+            b.bind("<Configure>", lambda e, bb=b: bb.configure(wraplength=max(200, e.width - 30)))
+            buttons.append(b)
+        if answered:
+            buttons[s["a"]].configure(bg=GOOD_SOFT)
+            for x in buttons: x.configure(state="disabled")
+            fb.configure(text="✓ " + plain(s.get("why", "") or "נענה."), fg=GOOD)
+        return c
+
+    def predict_widget(self, parent, s, answered, on_done, on_wrong, tag="מה יופיע על המסך?"):
+        c = self.card(parent=parent)
+        self.label(c, tag, self.f_small, ACCENT)
+        self.rich(c, s.get("q") or "קרא את הקוד וכתוב בדיוק מה יופיע על המסך כשנריץ אותו:")
+        self.code_view(c, s["code"], s.get("explain"))
+        ans = tk.Text(c, font=self.f_code, height=max(1, str(s["answer"]).count("\n") + 1), bd=1, relief="solid", padx=6, pady=4)
+        ans.pack(fill="x", pady=4)
+        r = self.row(c)
+        fb = self.label(c, "")
+        tries = [0]
+
+        def check():
+            val = ans.get("1.0", "end")
+            ok = norm(val) == norm(s["answer"]) or any(norm(val) == norm(a) for a in s.get("alt", []))
+            tries[0] += 1
+            if ok:
+                fb.configure(text="✓ מדויק! " + plain(s.get("why", "")), fg=GOOD); bc.configure(state="disabled"); on_done(True)
+            else:
+                fb.configure(text="✗ לא בדיוק. שים לב לכל תו, לרווחים ולשורות." + (" רמז: " + plain(s["hint"]) if s.get("hint") else ""), fg=BAD)
+                on_wrong()
+                if tries[0] >= 2: br.pack(side="right", padx=4)
+
+        def reveal():
+            ans.delete("1.0", "end"); ans.insert("1.0", s["answer"])
+            fb.configure(text="התשובה מופיעה בתיבה. " + plain(s.get("why", "")) + " (השאלה נכנסה לחזרה)", fg=BAD)
+            bc.configure(state="disabled"); br.pack_forget(); on_done(False)
+        bc = self.button(r, "בדוק", check, True)
+        br = tk.Button(r, text="הראה תשובה", command=reveal, font=self.f_body, relief="groove")
+        if answered:
+            ans.insert("1.0", s["answer"]); bc.configure(state="disabled"); fb.configure(text="✓ " + plain(s.get("why", "")), fg=GOOD)
+        return c
+
+    def write_widget(self, parent, s, answered, on_done, tag="תרגיל כתיבה"):
+        c = self.card(parent=parent)
+        self.label(c, tag, self.f_small, "#b4541a")
+        self.rich(c, s["q"])
+        ed = self.editor(c, s.get("start", ""), s.get("rows"))
+        sin = None
+        if "stdin" in s:
+            self.label(c, "קלט שיישלח לתוכנית:", self.f_small, MUTED)
+            sin = tk.Text(c, font=self.f_code, height=max(1, s["stdin"].count("\n") + 1), bd=1, relief="solid"); sin.insert("1.0", s["stdin"]); sin.pack(fill="x")
+        r = self.row(c)
+        out = self.output_box(c)
+        fb = self.label(c, "")
+        fails = [0]
+
+        def done(res):
+            brun.configure(state="normal")
+            self.show_output(out, res)
+            code = ed.get("1.0", "end-1c")
+            problems = []
+            if "expect" in s and norm(res.get("stdout", "")) != norm(s["expect"]):
+                problems.append("הפלט עוד לא בדיוק מה שביקשנו. צריך לצאת:\n" + s["expect"])
+            for rule in s.get("codeHas", []):
+                if not re.search(rule["re"], code, re.M): problems.append(plain(rule["msg"]))
+            for rule in s.get("outHas", []):
+                if not re.search(rule["re"], res.get("stdout", ""), re.M): problems.append(plain(rule["msg"]))
+            if res.get("stderr") and not s.get("allowError"):
+                problems.insert(0, "התוכנית נעצרה עם שגיאה. קרא את השורה האחרונה של השגיאה.")
+            if not problems:
+                fb.configure(text="✓ מצוין! עובד. " + plain(s.get("why", "")), fg=GOOD); on_done(True)
+            else:
+                fails[0] += 1
+                fb.configure(text="✗ " + "\n".join(problems), fg=BAD)
+                if fails[0] >= 2: bsol.pack(side="right", padx=4)
+
+        def run():
+            brun.configure(state="disabled")
+            self.run_async(ed.get("1.0", "end-1c"), sin.get("1.0", "end-1c") if sin else s.get("stdin", ""), done)
+
+        def show_solution():
+            ed.delete("1.0", "end"); ed.insert("1.0", s.get("solution", ""))
+            fb.configure(text="זה פתרון אפשרי. הרץ אותו, ואחר כך נסה לכתוב שוב בעצמך בלי להסתכל.", fg=INK)
+        brun = self.button(r, "▶ הרץ ובדוק", run, True)
+        self.button(r, "💡 רמז", lambda: fb.configure(text="💡 " + plain(s.get("hint", "קרא שוב את ההסבר.")), fg=INK))
+        bsol = tk.Button(r, text="הראה פתרון", command=show_solution, font=self.f_body, relief="groove")
+        if answered:
+            ed.delete("1.0", "end"); ed.insert("1.0", s.get("solution", "")); fb.configure(text="✓ בוצע.", fg=GOOD)
+        return c
+
+    def code_widget(self, parent, s):
+        c = self.card(parent=parent)
+        if s.get("h"): self.label(c, s["h"], self.f_h)
+        if s.get("html"): self.rich(c, s["html"])
+        if s.get("lang") == "lines":
+            self.label(c, "👆 לחץ על כל שורה כדי לראות מה היא אומרת (בתחתית החלון)", self.f_small, MUTED)
+            self.lines_view(c, s["code"], s.get("notes"))
+        elif s.get("lang") == "text":
+            self.lines_view(c, s["code"], {})
+        else:
+            self.label(c, "👆 לחץ על כל מילה בקוד כדי לראות מה היא אומרת (בתחתית החלון)", self.f_small, MUTED)
+            view = self.code_view(c, s["code"], s.get("explain"))
+            ed = None
+            sin = None
+            if "stdin" in s:
+                self.label(c, "מה שתקליד במקלדת לתוכנית (קלט):", self.f_small, MUTED)
+                sin = tk.Text(c, font=self.f_code, height=max(1, s["stdin"].count("\n") + 1), bd=1, relief="solid"); sin.insert("1.0", s["stdin"]); sin.pack(fill="x")
+            if s.get("run", True):
+                r = self.row(c)
+                out = self.output_box(c)
+                state = {"ed": None}
+
+                def run():
+                    brun.configure(state="disabled")
+                    code = state["ed"].get("1.0", "end-1c") if state["ed"] else s["code"]
+                    self.run_async(code, sin.get("1.0", "end-1c") if sin else "", lambda res: (brun.configure(state="normal"), self.show_output(out, res)))
+
+                def edit():
+                    if state["ed"] is None:
+                        state["ed"] = self.editor(c, s["code"]); state["ed"].pack_forget()
+                    view.pack_forget(); state["ed"].pack(fill="x", pady=4, before=r); state["ed"].focus_set()
+                brun = self.button(r, "▶ הרץ", run, True)
+                self.button(r, "✎ שנה את הקוד ונסה", edit)
+        if s.get("after"): self.rich(c, s["after"])
+        return c
+
+    # ---------- lesson
+    def add_review(self, lid, key):
+        R = self.P.setdefault("review", [])
+        if not any(x["l"] == lid and x["k"] == key for x in R): R.append({"l": lid, "k": key})
+
+    def show_lesson(self, lid):
+        f = self.find(lid)
+        if not f: return self.show_map()
+        u, l = f
+        st = self.st(lid)
+        self.P["last"] = lid; self.save()
+        self.refresh_nav(("l", lid)); self.clear()
+        head = tk.Frame(self.body, bg=BG, padx=24, pady=10); head.pack(fill="x")
+        self.label(head, "יחידה %d · %s" % (u["num"], u["title"]), self.f_small, MUTED, BG)
+        self.label(head, l["title"], self.f_h1, INK, BG)
+        if l.get("goal"): self.label(head, "🎯 " + plain(l["goal"]), self.f_body, MUTED, BG)
+        steps_frame = tk.Frame(self.body, bg=BG); steps_frame.pack(fill="x")
+
+        if l.get("pre") and st.get("pre") is None and not st["done"]:
+            c = self.card(ACCENT_SOFT, steps_frame)
+            self.label(c, "בדיקה מקדימה (2 שאלות)", self.f_h, bg=ACCENT_SOFT)
+            self.label(c, "אם תענה נכון על שתיהן בניסיון הראשון, תוכל לדלג על השיעור.", bg=ACCENT_SOFT)
+            results = {}
+
+            def pre_done(i, ok):
+                if i not in results: results[i] = ok
+                if ok and len(results) == len(l["pre"]) and all(i2 in results for i2 in range(len(l["pre"]))):
+                    end = self.card(GOOD_SOFT, steps_frame); r = self.row(end, GOOD_SOFT)
+                    if all(results.values()):
+                        self.label(end, "יפה! עברת את הבדיקה. אפשר לדלג, או ללמוד בכל זאת.", self.f_h, bg=GOOD_SOFT)
+                        self.button(r, "דלג לשיעור הבא", lambda: (st.update(pre="pass", done=True, skipped=True), self.save(), self.go_next(lid)), True)
+                        self.button(r, "אלמד בכל זאת", lambda: (st.update(pre="pass"), self.save(), self.show_lesson(lid)))
+                    else:
+                        self.label(end, "מצוין, עכשיו אנחנו יודעים מה ללמוד.", self.f_h, bg=GOOD_SOFT)
+                        self.button(r, "התחל את השיעור", lambda: (st.update(pre="fail"), self.save(), self.show_lesson(lid)), True)
+            for i, q in enumerate(l["pre"]):
+                if q["t"] == "predict":
+                    self.predict_widget(steps_frame, q, False, lambda ok, k=i: pre_done(k, ok), lambda k=i: results.setdefault(k, False), "בדיקה %d" % (i + 1))
+                else:
+                    self.mc_widget(steps_frame, q, False, lambda ok, k=i: pre_done(k, ok), "בדיקה %d" % (i + 1))
+            return
+
+        steps = l["steps"]
+
+        def render():
+            for ch in steps_frame.winfo_children(): ch.destroy()
+            for i, s in enumerate(steps):
+                key = str(i)
+                if s["t"] in ("text", "tip", "warn"):
+                    c = self.card({"tip": ACCENT_SOFT, "warn": WARN_SOFT}.get(s["t"], PANEL), steps_frame)
+                    if s.get("h"): self.label(c, s["h"], self.f_h, bg=c["bg"])
+                    self.rich(c, s["html"], c["bg"])
+                elif s["t"] == "code":
+                    self.code_widget(steps_frame, s)
+                else:
+                    answered = bool(st["ans"].get(key))
+
+                    def on_done(ok, k=key, t=s["t"]):
+                        if not ok: self.add_review(lid, k)
+                        if ok or t != "mc":
+                            if not st["ans"].get(k):
+                                st["ans"][k] = True; self.save()
+                                y = self.canvas.yview()[0]
+                                self.root.after(900 if ok else 1400, lambda: (render(), self.root.after(80, lambda: self.canvas.yview_moveto(y))))
+                        else:
+                            self.save()
+                    if s["t"] == "mc": self.mc_widget(steps_frame, s, answered, on_done)
+                    elif s["t"] == "predict": self.predict_widget(steps_frame, s, answered, on_done, lambda k=key: (self.add_review(lid, k), self.save()))
+                    else: self.write_widget(steps_frame, s, answered, on_done)
+                    if not answered: return
+            end = self.card(GOOD_SOFT, steps_frame)
+            self.label(end, "🎉 סיימת את השיעור!", self.f_h, bg=GOOD_SOFT)
+            if l.get("summary"): self.rich(end, l["summary"], GOOD_SOFT)
+            r = self.row(end, GOOD_SOFT)
+            self.button(r, "לשיעור הבא ←", lambda: self.go_next(lid), True)
+            if not st["done"]:
+                st["done"] = True; self.save(); self.refresh_nav(("l", lid))
+        render()
+
+    def go_next(self, lid):
+        a = self.all_lessons()
+        for i, (u, l) in enumerate(a):
+            if l["id"] == lid and i + 1 < len(a): return self.show_lesson(a[i + 1][1]["id"])
+        self.show_map()
+
+    # ---------- other pages
+    def page_title(self, title, sub=None):
+        head = tk.Frame(self.body, bg=BG, padx=24, pady=10); head.pack(fill="x")
+        self.label(head, title, self.f_h1, INK, BG)
+        if sub: self.label(head, sub, self.f_body, MUTED, BG)
+
+    def show_map(self):
+        self.refresh_nav("map"); self.clear()
+        al = self.all_lessons(); dn = sum(1 for _, l in al if self.st(l["id"])["done"])
+        self.page_title("מפת הקורס", "המטרה: להבין מה קורה במחשב ובקוד, ולכתוב סקריפטים לבד. הושלמו %d מתוך %d שיעורים." % (dn, len(al)))
+        nxt = next((l for _, l in al if not self.st(l["id"])["done"]), None)
+        if nxt:
+            c = self.card(ACCENT_SOFT); self.label(c, "להמשיך מאיפה שעצרת: " + nxt["title"], self.f_h, bg=ACCENT_SOFT)
+            self.button(self.row(c, ACCENT_SOFT), "המשך ←", lambda: self.show_lesson(nxt["id"]), True)
+        if COURSE.get("week"):
+            c = self.card(); self.label(c, "תוכנית לשבוע", self.f_h)
+            for d in COURSE["week"]:
+                ls = [l for u in UNITS if u["num"] in d["units"] for l in u["lessons"]]
+                k = sum(1 for l in ls if self.st(l["id"])["done"])
+                self.label(c, "יום %d: %s  —  %d/%d %s" % (d["day"], d["title"], k, len(ls), "✓" if ls and k == len(ls) else ""))
+        for m in COURSE.get("map", []):
+            c = self.card(); self.label(c, "%d. %s" % (m["num"], m["title"]), self.f_h); self.label(c, plain(m["desc"]), fg=MUTED)
+        c = self.card(); self.label(c, "איך עובדים", self.f_h)
+        self.rich(c, "<ul><li>לחץ על מילה בקוד: ההסבר (הגייה, תרגום, מה זה עושה) מופיע בפס הצהוב בתחתית.</li><li>▶ הרץ: הקוד רץ באמת, בפייתון שבתוך התוכנה.</li><li>✎ שנה ונסה: הדרך הכי טובה ללמוד. אי אפשר לקלקל כלום.</li><li>אי אפשר להתקדם בלי לענות נכון. טעות נכנסת לחזרה על טעויות.</li></ul>")
+
+    def show_review(self):
+        self.refresh_nav("review"); self.clear()
+        self.page_title("חזרה על טעויות", "שאלות שטעית בהן. תשובה נכונה מוציאה אותן מהרשימה.")
+        items = list(self.P.get("review") or [])
+        if not items:
+            self.label(self.card(GOOD_SOFT), "אין כרגע מה לחזור עליו 👍", self.f_h, bg=GOOD_SOFT); return
+        for it in items:
+            f = self.find(it["l"])
+            if not f: continue
+            try: s = f[1]["steps"][int(it["k"])]
+            except (ValueError, IndexError): continue
+
+            def ok_cb(ok, it=it):
+                if ok:
+                    self.P["review"] = [x for x in self.P.get("review", []) if not (x["l"] == it["l"] and x["k"] == it["k"])]
+                    self.save(); self.refresh_nav("review")
+            if s["t"] == "mc": self.mc_widget(self.body, s, False, ok_cb, "חזרה · " + f[1]["title"])
+            elif s["t"] == "predict": self.predict_widget(self.body, s, False, ok_cb, lambda: None, "חזרה · " + f[1]["title"])
+            elif s["t"] == "write": self.write_widget(self.body, s, False, ok_cb, "חזרה · " + f[1]["title"])
+
+    def show_play(self):
+        self.refresh_nav("play"); self.clear()
+        self.page_title("מגרש משחקים", "כותבים כל קוד שרוצים ומריצים. אי אפשר לקלקל כלום.")
+        c = self.card()
+        ed = self.editor(c, self.P.get("playground") or '# כתוב כאן קוד ולחץ "הרץ"\nprint("שלום")\n', 16)
+        self.label(c, "קלט (אם התוכנית משתמשת ב-input, כל שורה היא תשובה אחת):", self.f_small, MUTED)
+        sin = tk.Text(c, font=self.f_code, height=2, bd=1, relief="solid"); sin.pack(fill="x")
+        r = self.row(c); out = self.output_box(c)
+
+        def run():
+            self.P["playground"] = ed.get("1.0", "end-1c"); self.save()
+            b.configure(state="disabled")
+            self.run_async(self.P["playground"], sin.get("1.0", "end-1c"), lambda res: (b.configure(state="normal"), self.show_output(out, res)))
+        b = self.button(r, "▶ הרץ", run, True)
+
+    def show_glossary(self):
+        self.refresh_nav("glossary"); self.clear()
+        self.page_title("מילון מונחים", "כל מילה בקורס, עם הגייה ותרגום מילולי.")
+        c = self.card()
+        q = tk.Entry(c, font=self.f_body, justify="right"); q.pack(fill="x", pady=4)
+        box = tk.Text(c, font=self.f_body, wrap="word", height=30, bd=0)
+        box.tag_configure("r", justify="right"); box.tag_configure("w", justify="right", font=self.f_bold, foreground=ACCENT)
+        box.pack(fill="both", expand=True)
+        keys = sorted([k for k in GL if not k.startswith("__")], key=str.lower)
+
+        def draw(_=None):
+            s = q.get().strip().lower()
+            box.configure(state="normal"); box.delete("1.0", "end")
+            for k in keys:
+                g = GL[k]
+                text = " ".join(x for x in [g.get("say", ""), g.get("lit", ""), plain(g.get("what", ""))] if x)
+                if s and s not in k.lower() and s not in text.lower(): continue
+                box.insert("end", k + "\n", "w")
+                if g.get("say"): box.insert("end", "מבטאים: " + g["say"] + "\n", "r")
+                if g.get("lit"): box.insert("end", "תרגום: " + g["lit"] + "\n", "r")
+                if g.get("what"): box.insert("end", plain(g["what"]) + "\n\n", "r")
+            box.configure(state="disabled")
+        q.bind("<KeyRelease>", draw); draw()
+
+    def show_settings(self):
+        self.refresh_nav("settings"); self.clear()
+        self.page_title("הגדרות")
+        c = self.card(); self.label(c, "התקנת פייתון במחשב (אופליין)", self.f_h)
+        self.label(c, "התוכנה כבר כוללת פייתון. הכפתור מעתיק אותו למחשב ומוסיף ל-PATH, כדי שתוכל לכתוב python בכל חלון CMD ולהריץ קבצים משלך.")
+        res = self.label(c, "", fg=MUTED)
+
+        def inst():
+            try: r = install_python_for_user()
+            except Exception as e: r = {"msg": "ההתקנה נכשלה: %s" % e}
+            res.configure(text=r.get("msg", ""))
+        self.button(self.row(c), "התקן פייתון במחשב", inst, True)
+        c = self.card(); self.label(c, "גודל טקסט (ייכנס לתוקף בפתיחה הבאה)", self.f_h); r = self.row(c)
+        for n, name in [(15, "קטן"), (17, "רגיל"), (19, "גדול"), (21, "גדול מאוד")]:
+            self.button(r, name + (" ✓" if self.P.get("fs", 17) == n else ""), lambda n=n: (self.P.update(fs=n), self.save(), self.show_settings()))
+        c = self.card(WARN_SOFT); self.label(c, "איפוס התקדמות", self.f_h, bg=WARN_SOFT)
+
+        def reset():
+            if messagebox.askyesno("איפוס", "למחוק את כל ההתקדמות?"):
+                self.P = {"lessons": {}, "review": [], "playground": "", "last": None, "fs": self.P.get("fs", 17)}
+                self.save(); self.show_map()
+        self.button(self.row(c, WARN_SOFT), "אפס הכול", reset)
+
+
+def main():
+    root = tk.Tk()
+    try:
+        root.tk.call("tk", "scaling", root.winfo_fpixels("1i") / 72.0)
+    except tk.TclError:
+        pass
+    App(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
