@@ -44,7 +44,7 @@ h1{font-size:28px;margin:0 0 4px}
 h2{font-size:21px;margin:26px 0 8px}
 .sub{color:var(--muted);margin:0 0 18px}
 .bar{height:6px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0 22px}
-.bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
+.bar i{display:block;width:0;height:100%;background:var(--accent);transition:width .3s}
 
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 20px;margin:14px 0}
 .card h3{margin:0 0 8px;font-size:18px}

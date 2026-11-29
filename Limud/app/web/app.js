@@ -195,6 +195,7 @@
     Object.keys(P.lessons || {}).forEach(id => { const st = P.lessons[id]; n += Object.keys(st.ans || {}).filter(k => st.ans[k]).length * 10 + (st.done ? 20 : 0); });
     return n;
   }
+  let openUnit = null;
   function renderSide(curId) {
     const reviewN = (P.review || []).length;
     const pts = points();
@@ -204,16 +205,26 @@
     h += '<a href="#/play" class="' + (curId === "play" ? "cur" : "") + '"><span class="mark">⌨</span>מגרש משחקים (קוד חופשי)</a>';
     h += '<a href="#/glossary" class="' + (curId === "glossary" ? "cur" : "") + '"><span class="mark">א</span>מילון מונחים</a>';
     h += '<a href="#/settings" class="' + (curId === "settings" ? "cur" : "") + '"><span class="mark">⚙</span>הגדרות והתקנת פייתון</a>';
+    // only one unit is open: the current lesson's, or else the one with the next lesson to learn
+    const curUnit = UNITS.find(u => u.lessons.some(l => l.id === curId));
+    if (curUnit) openUnit = curUnit.num;
+    if (openUnit === null) { const nx = UNITS.find(u => u.lessons.some(l => !lessonState(l.id).done)); openUnit = nx ? nx.num : UNITS[0].num; }
     UNITS.forEach(u => {
       const done = u.lessons.filter(l => lessonState(l.id).done).length;
-      h += '<div class="unit"><div class="unit-title">יחידה ' + u.num + ": " + esc(u.title) + "<small>" + done + "/" + u.lessons.length + "</small></div>";
-      u.lessons.forEach(l => {
+      const open = u.num === openUnit;
+      h += '<div class="unit"><div class="unit-title" data-unit="' + u.num + '">' + (open ? "▾ " : "◂ ") + "יחידה " + u.num + ": " + esc(u.title) + "<small>" + done + "/" + u.lessons.length + "</small></div>";
+      if (open) u.lessons.forEach(l => {
         const st = lessonState(l.id);
         h += '<a href="#/l/' + l.id + '" class="' + (st.done ? "done " : "") + (curId === l.id ? "cur" : "") + '"><span class="mark">' + (st.done ? "✓" : "○") + "</span>" + esc(l.title) + "</a>";
       });
       h += "</div>";
     });
     side.innerHTML = h;
+    side.querySelectorAll(".unit-title").forEach(t => t.onclick = () => {
+      const n = Number(t.dataset.unit);
+      openUnit = openUnit === n ? -1 : n;
+      renderSide(curId);
+    });
   }
 
   // ---------- quiz widgets ----------
@@ -231,6 +242,9 @@
     if (step.code) c.appendChild(codeView(step.code, step.explain));
     const box = el("div", "opts"); c.appendChild(box);
     const fb = el("div", "fb"); fb.hidden = true;
+    // shuffled every time, so the place of the right answer gives nothing away (buttons[i] stays option i)
+    const order = step.opts.map((_, i) => i);
+    if (!step.noShuffle) for (let k = order.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
     const buttons = step.opts.map((o, i) => {
       const b = el("button", "opt", o);
       b.onclick = () => {
@@ -247,8 +261,9 @@
         }
         opts.onDone && opts.onDone(ok, i);
       };
-      box.appendChild(b); return b;
+      return b;
     });
+    order.forEach(i => box.appendChild(buttons[i]));
     if (opts.answered) { buttons[step.a].classList.add("good"); buttons.forEach(x => x.disabled = true); fb.hidden = false; fb.className = "fb good"; fb.innerHTML = "✓ " + (step.why || "נענה."); }
     c.appendChild(fb);
     return c;
@@ -363,33 +378,23 @@ function writeWidget(step, opts) {
       if (!server) { fb.hidden = false; fb.className = "fb bad"; fb.textContent = "כדי לבדוק אוטומטית צריך לפתוח את התוכנה דרך START.bat. אפשר לראות פתרון ולסמן ידנית."; sol.hidden = false; return; }
       if (step.tests) {
         run.disabled = true; out.hidden = false; out.textContent = "מריץ את הבדיקות…";
-        let rows = "", passed = 0, firstFail = null;
-        for (let i = 0; i < step.tests.length; i++) {
-          const t = step.tests[i];
-          let code = ed.value;
-          if (t.setvar) { const nm = t.setvar.split("=")[0].trim(); code = code.replace(new RegExp("^" + nm + "\\s*=.*$", "m"), t.setvar); }
-          if (t.setup) code += "\n" + t.setup;
-          if (t.before) code = t.before + "\n" + code;
-          if (t.call) code += "\nprint(" + t.call + ")";
-          const loose = t.has || t.hasnot;
-          const res = await runCode(code, t.stdin || "", loose ? undefined : t.expect, true, fbox.get());
-          const ok = !res.stderr && (loose ? (t.has || []).every(h => res.stdout.includes(h)) : norm(res.stdout) === norm(t.expect)) && !(t.hasnot || []).some(h => res.stdout.includes(h));
-          if (ok) passed++; else if (!firstFail) firstFail = { t, res, i };
-          const got = res.stderr ? (res.stderr.trim().split("\n").pop()) : res.stdout;
-          rows += "<tr><td>" + (ok ? "✓" : "✗") + " " + (i + 1) + "</td><td class='c' style='white-space:pre-wrap;word-break:break-word'>" + esc(t.hidden && ok ? "(מוסתר)" : (t.label || t.call || t.setvar || t.stdin || "(בלי קלט)")) + "</td><td class='c' style='white-space:pre-wrap;word-break:break-word'>" + esc(wantText(t)) + "</td><td class='c' style='white-space:pre-wrap;word-break:break-word'>" + esc(got) + "</td></tr>";
-        }
+        let r;
+        try {
+          r = await (await fetch("/api/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: ed.value, tests: step.tests, files: fbox.get(), codeHas: step.codeHas || [] }) })).json();
+        } catch (e) { run.disabled = false; fb.hidden = false; fb.className = "fb bad"; fb.textContent = "החיבור לתוכנה נותק. האם חלון START.bat עדיין פתוח?"; return; }
+        const cell = x => "<td class='c' style='white-space:pre-wrap;word-break:break-word'>" + esc(x) + "</td>";
+        const rows = r.results.map((x, i) => "<tr><td>" + (x.ok ? "✓" : "✗") + " " + (i + 1) + "</td>" + cell(x.input) + cell(x.want) + cell(x.got) + "</tr>").join("");
+        const passed = r.passed, problems = r.problems;
         run.disabled = false;
         out.hidden = false;
         out.innerHTML = "<span class='lab'>תוצאות הבדיקות: " + passed + " מתוך " + step.tests.length + " עברו</span>";
-        const problems = [];
-        (step.codeHas || []).forEach(rule => { if (!new RegExp(rule.re, "m").test(ed.value)) problems.push(rule.msg); });
         fb.hidden = false;
         let table = "<table class='t' style='direction:rtl'><tr><th>בדיקה</th><th>" + (step.tests[0].call ? "קריאה" : "קלט") + "</th><th>ציפינו</th><th>יצא</th></tr>" + rows + "</table>";
         if (passed === step.tests.length && !problems.length) { fb.className = "fb good"; fb.innerHTML = "✓ כל הבדיקות עברו! " + (step.why || "") + table; finish(true); }
         else {
           fails++; fb.className = "fb bad";
           let adv = "";
-          if (firstFail && firstFail.res.advice && firstFail.res.advice.length) adv = "<br><b>🧠 בבדיקה " + (firstFail.i + 1) + ":</b><br>" + firstFail.res.advice.map(esc).join("<br>");
+          if (r.first_fail !== null && r.advice && r.advice.length) adv = "<br><b>🧠 בבדיקה " + (r.first_fail + 1) + ":</b><br>" + r.advice.map(esc).join("<br>");
           fb.innerHTML = "✗ " + (passed < step.tests.length ? "עברו " + passed + " מתוך " + step.tests.length + " בדיקות." : "") + (problems.length ? "<br>" + problems.join("<br>") : "") + adv + table;
           if (fails >= 2) sol.hidden = false;
         }
@@ -571,13 +576,19 @@ function writeWidget(step, opts) {
       h += "<div class='card'><h3>🏅 בדרך לתעודה</h3><p>" + coreDone + " מתוך " + coreLessons.length + " שיעורי ליבה הושלמו. כשתסיים את כולם, תופיע כאן תעודת סיום עם השם שלך" + (P.name ? "" : " (את השם מכניסים בהגדרות)") + ".</p></div>";
     }
     if (window.WEEK_PLAN) {
-      h += "<h2>תוכנית לשבוע</h2><div class='card'><table class='t'><tr><th>יום</th><th>נושא</th><th>התקדמות</th></tr>";
+      const byId = {}; UNITS.forEach(u => u.lessons.forEach(l => byId[l.id] = l));
+      const planned = window.WEEK_PLAN.flatMap(d => d.ids || []);
+      const today = planned.filter(x => byId[x] && !lessonState(x).done).slice(0, window.DAILY_GOAL || 2);
+      if (today.length) {
+        h += "<div class='card tip'><h3>🎯 היעד להיום: " + today.length + " שיעורים</h3><ul>" + today.map(x => "<li><a href='#/l/" + x + "'>" + x + " · " + esc(byId[x].title) + "</a></li>").join("") + "</ul><p class='small'>זה מספיק להיום. עדיף מעט כל יום מאשר הרבה פעם בשבוע.</p></div>";
+      }
+      h += "<h2>התוכנית: 7 שבועות</h2><div class='card'><table class='t'><tr><th>שבוע</th><th>נושא</th><th>התקדמות</th></tr>";
       window.WEEK_PLAN.forEach(d => {
-        const ls = UNITS.filter(u => d.units.includes(u.num)).flatMap(u => u.lessons);
-        const dn = ls.filter(l => lessonState(l.id).done).length;
-        h += "<tr><td>" + d.day + "</td><td>" + esc(d.title) + " <span class='small'>(יחידות " + d.units.join(", ") + ")</span></td><td>" + (dn === ls.length && ls.length ? "✓ " : "") + dn + "/" + ls.length + "</td></tr>";
+        const ls = (d.ids || []).filter(x => byId[x]);
+        const dn = ls.filter(x => lessonState(x).done).length;
+        h += "<tr><td>" + d.week + "</td><td>" + esc(d.title) + " <span class='small'>(" + ls.length + " שיעורים)</span></td><td>" + (dn === ls.length && ls.length ? "✓ " : "") + dn + "/" + ls.length + "</td></tr>";
       });
-      h += "</table><p class='small'>בערך 8 שיעורים ביום. אם אין זמן, עדיף פחות ולא לדלג: כל יחידה נשענת על הקודמות.</p></div>";
+      h += "</table><p class='small'>בערך " + (window.DAILY_GOAL || 2) + " שיעורים ביום, 6 ימים בשבוע. אם אין זמן, עדיף פחות ולא לדלג: כל יחידה נשענת על הקודמות. אחרי התוכנית: יחידות ההעשרה (אנדרואיד) והקורס של CodeBloom.</p></div>";
     }
     h += "<h2>היחידות</h2>";
     MAP.forEach(m => {

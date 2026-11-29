@@ -210,6 +210,9 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception:
                 res["advice"] = []
             return self._json(res)
+        if self.path == "/api/check":
+            from checker import run_tests
+            return self._json(run_tests(body.get("code", ""), body.get("tests") or [], body.get("files") or None, body.get("codeHas") or []))
         if self.path == "/api/progress":
             with _progress_lock:
                 tmp = PROGRESS_FILE + ".tmp"

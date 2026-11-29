@@ -18,14 +18,41 @@ window.COURSE_MAP = [
   { num: 16, title: "[רשות] הקורס של CodeBloom: \"פייתון בעידן ה-AI\"", desc: "אותם נושאים של הליבה בהסבר אחר, עם עוד תרגילים. לא צריך לעבור אותו מההתחלה: בכל שיעור בליבה שיש לו שיעור מקביל כאן, הוא מופיע בתחתית הדף בתור \"הסבר נוסף\". מתוך course.codebloom.co.il, מופץ ברשות בעלי האתר, בחינם ובקוד פתוח." }
 ];
 
+// תוכנית של 7 שבועות: בערך 2 שיעורים ביום, 6 ימים בשבוע (חצי שעה עד שעה וחצי ביום).
+// lessons: מזהי השיעורים לפי הסדר. "N.*" = כל היחידה, "1.1-1.3" = טווח בתוך יחידה.
 window.WEEK_PLAN = [
-  { day: 1, title: "איך מחשב עובד + יסודות פייתון", units: [0, 1] },
-  { day: 2, title: "שגיאות + קבצים", units: [2, 3] },
-  { day: 3, title: "הרצת פקודות + git", units: [4, 5] },
-  { day: 4, title: "סדנה + מקרי בדיקה + חדר בריחה", units: [12, 15, 13] },
-  { day: 5, title: "חדר כושר + בניית תוכנות + ניהול AI", units: [14, 8, 10] },
-  { day: 6, title: "העשרה: אפליקציה ומערכת אנדרואיד", units: [6, 7] },
-  { day: 7, title: "העשרה: אפליקציות, Unisoc, וחזרה על טעויות", units: [9, 11] }
+  { week: 1, title: "איך מחשב עובד, והצעדים הראשונים בפייתון", lessons: ["0.*", "1.1-1.3"] },
+  { week: 2, title: "יסודות פייתון: טקסט, תנאים, רשימות, לולאות, פונקציות", lessons: ["1.4-1.11"] },
+  { week: 3, title: "שגיאות וקבצים", lessons: ["2.*", "3.*"] },
+  { week: 4, title: "לכתוב לבד: סדנה וחדר בריחה", lessons: ["12.*", "13.*"] },
+  { week: 5, title: "מקרי בדיקה, והרצת adb מתוך קוד", lessons: ["15.*", "4.*"] },
+  { week: 6, title: "git, בניית תוכנות וניהול ה-AI", lessons: ["5.*", "8.*", "10.*"] },
+  { week: 7, title: "חדר כושר וחזרה על טעויות (ואז: העשרה)", lessons: ["14.*"] }
 ];
+window.DAILY_GOAL = 2;
 
 window.CORE_UNITS = [0, 1, 2, 3, 4, 5, 12, 13, 8, 10];
+
+// (runs after merge.js, because map.js comes after it in index.html)
+(function () {
+  // the plan's "N.*" and "1.1-1.3" patterns -> lesson ids (d.ids), for both versions
+  var order = [];
+  (window.UNITS || []).forEach(function (u) { u.lessons.forEach(function (l) { order.push([u.num, l.id]); }); });
+  (window.WEEK_PLAN || []).forEach(function (d) {
+    if (d.ids || !d.lessons) return;
+    d.ids = [];
+    d.lessons.forEach(function (pat) {
+      var m = /^(\d+)\.\*$/.exec(pat), r = /^([\d.]+\w*)-([\d.]+\w*)$/.exec(pat);
+      order.forEach(function (o) {
+        var id = o[1];
+        if (m ? o[0] === parseInt(m[1], 10) : r ? inRange(id, r[1], r[2]) : id === pat) d.ids.push(id);
+      });
+    });
+  });
+  function inRange(id, a, b) {
+    var u = id.split(".")[0];
+    if (u !== a.split(".")[0]) return false;
+    var n = function (x) { return parseInt(x.split(".")[1], 10); };
+    return n(id) >= n(a) && n(id) <= n(b);
+  }
+})();

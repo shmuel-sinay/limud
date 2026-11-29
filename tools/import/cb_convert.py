@@ -109,6 +109,19 @@ TOK = re.compile(r'<h1[^>]*>([\s\S]*?)</h1>|<h2[^>]*>([\s\S]*?)</h2>|<h3[^>]*>([
                  r'|<input[^>]*id="(ex\d+)-in"')
 
 
+# Sentences that only make sense on the site (interactive widgets, downloading a results file).
+SITE_ONLY = re.compile(r"מוריד|הורידו|ההורדה|סמנו את הטקסט|לחצו|לחצי|תלחצי|הזיזו|הזיזי|גררו|גררי|המתגים|הכפתורים|על הכפתור|לחיצה על|כרטיס|"
+                       r"\"צעד הבא\"|״צעד״|בחרו תנאי|בחרו סוג|בחרי מודול|עברו בין שני המצבים|תחשפו|באתר")
+
+
+def site_free(t):
+    """Drops site-only sentences. Returns "" if the paragraph is a flattened interactive widget."""
+    if len(re.findall(r"print\(|\w+ = [\[{\"\d]", t)) >= 2:
+        return ""  # code text of a widget, flattened into one line: not readable as prose
+    parts = re.split(r"(?<=[.!?])\s+", t)
+    return " ".join(x for x in parts if not SITE_ONLY.search(x)).strip()
+
+
 def convert(slug):
     doc = open(os.path.join(D, "doc_%s.html" % slug), encoding="utf-8").read()
     js = "\n".join(re.findall(r"<script[^>]*>([\s\S]*?)</script>", doc))
@@ -119,6 +132,8 @@ def convert(slug):
 
     def flush():
         nonlocal cur
+        if cur and cur["h"] and not cur["parts"] and cur.get("dropped"):
+            cur["parts"].append("<p>(באתר יש כאן הדגמה אינטראקטיבית.)</p>")  # keeps the step, so saved answers don't shift
         if cur and cur["parts"]:
             steps.append({"t": "text", "h": cur["h"], "html": "".join(cur["parts"])}) if cur["h"] else steps.append({"t": "text", "html": "".join(cur["parts"])})
             stats["text"] += 1
@@ -135,6 +150,11 @@ def convert(slug):
             if pcls and "exercise-task" in pcls:
                 ex_task = t; continue
             if pcls and "exercise-note" in pcls:
+                continue
+            t = site_free(t)
+            if not t:
+                if cur is not None:
+                    cur["dropped"] = True
                 continue
             if cur is None:
                 cur = {"h": None, "parts": []}

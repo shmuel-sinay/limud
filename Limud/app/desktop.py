@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import queue
+import random
 import threading
 import tkinter as tk
 from html.parser import HTMLParser
@@ -20,6 +21,7 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, APP_DIR)
 from server import run_user_code, install_python_for_user, PROGRESS_FILE  # noqa: E402
 from advice import explain_error, explain_output, explain_predict  # noqa: E402
+from checker import run_tests as check_tests, want_text  # noqa: E402
 
 with open(os.path.join(APP_DIR, "course.json"), encoding="utf-8") as _f:
     COURSE = json.load(_f)
@@ -37,14 +39,6 @@ QUIZ = {"mc", "predict", "write"}
 
 # ---------------------------------------------------------------- html -> blocks
 
-def want_text(t):
-    """What a test case expects, in words (exact output, or text that must / must not appear)."""
-    if "has" not in t and "hasnot" not in t:
-        return t.get("expect", "") or "(כלום, לא מודפס)"
-    parts = []
-    if t.get("has"): parts.append("צריך להופיע: " + ", ".join(t["has"]))
-    if t.get("hasnot"): parts.append("לא צריך להופיע: " + ", ".join(t["hasnot"]))
-    return " · ".join(parts)
 
 class _H2B(HTMLParser):
     """Turns the lesson HTML into simple blocks: (kind, text). Inline styling is
@@ -573,12 +567,18 @@ class App:
                 w = (s.get("wrong") or {}).get(str(i)) if isinstance(s.get("wrong"), dict) else None
                 fb.configure(text="✗ לא בדיוק. " + (plain(w) if w else "נסה שוב."), fg=BAD)
             on_done(ok)
-        for i, o in enumerate(s["opts"]):
+        # shuffled every time, so the place of the right answer gives nothing away (buttons[i] stays option i)
+        order = list(range(len(s["opts"])))
+        if not s.get("noShuffle"):
+            random.shuffle(order)
+        buttons = [None] * len(order)
+        for i in order:
+            o = s["opts"][i]
             b = tk.Button(c, text=bidi(plain(o)), font=self.f_body, bg=PANEL, fg=INK, anchor="e", justify="right", relief="groove",
                           padx=10, pady=4, cursor="hand2", command=lambda k=i: pick(k), wraplength=760)
             b.pack(fill="x", pady=2, before=fb)
             b.bind("<Configure>", lambda e, bb=b: bb.configure(wraplength=max(200, e.width - 30)))
-            buttons.append(b)
+            buttons[i] = b
         if answered:
             buttons[s["a"]].configure(bg=GOOD_SOFT)
             for x in buttons: x.configure(state="disabled")
@@ -667,50 +667,34 @@ class App:
 
         def run_tests():
             code = ed.get("1.0", "end-1c")
-            results = []
+            files = get_files()
 
-            def one(i):
-                if i >= len(tests):
-                    return finish_tests(code, results)
-                t = tests[i]
-                src = code
-                if t.get("setvar"):
-                    nm = t["setvar"].split("=")[0].strip()
-                    src = re.sub(r"^%s\s*=.*$" % re.escape(nm), lambda m: t["setvar"], src, count=1, flags=re.M)
-                if t.get("setup"): src += "\n" + t["setup"]
-                if t.get("before"): src = t["before"] + "\n" + src
-                if t.get("call"): src += "\nprint(%s)" % t["call"]
-                self.run_async(src, t.get("stdin", ""), lambda res: (results.append((t, res, src)), one(i + 1)), True, get_files())
-            one(0)
+            def work():
+                try:
+                    r = check_tests(code, tests, files, s.get("codeHas", []))
+                except Exception as e:
+                    r = {"results": [], "passed": 0, "problems": ["שגיאה פנימית בבדיקה: %s" % e], "advice": [], "first_fail": None}
+                self.results.put((lambda res: finish_tests(res), r))
+            threading.Thread(target=work, daemon=True).start()
 
-        def finish_tests(code, results):
+        def finish_tests(r):
             brun.configure(state="normal")
-            passed = 0
-            report, first_fail = [], None
-            for i, (t, res, src) in enumerate(results):
-                ok = not res.get("stderr") and (all(h in res.get("stdout", "") for h in t.get("has", [])) if ("has" in t or "hasnot" in t) else norm(res.get("stdout", "")) == norm(t.get("expect", ""))) and not any(h in res.get("stdout", "") for h in t.get("hasnot", []))
-                passed += ok
-                got = res["stderr"].strip().splitlines()[-1] if res.get("stderr") else res.get("stdout", "").strip()
-                inp = "(מוסתר)" if t.get("hidden") and ok else (t.get("label") or t.get("call") or t.get("setvar") or (t.get("stdin") or "(בלי קלט)").replace("\n", " | "))
-                want = want_text(t)
-                report.append("%s בדיקה %d: %s  ←  ציפינו: %s  |  יצא: %s" % ("✓" if ok else "✗", i + 1, inp, want.replace("\n", " | "), got.replace("\n", " | ")))
-                if not ok and first_fail is None: first_fail = (i, t, res, src)
+            report = ["%s בדיקה %d: %s  ←  ציפינו: %s  |  יצא: %s" % ("✓" if x["ok"] else "✗", i + 1, x["input"].replace("\n", " | "), x["want"].replace("\n", " | "), x["got"].strip().replace("\n", " | "))
+                      for i, x in enumerate(r["results"])]
             box = "\n".join(report)
             out.configure(state="normal"); out.delete("1.0", "end"); out.insert("end", box)
             out.configure(height=min(30, box.count("\n") + 1), state="disabled")
             out.adv.pack_forget()
             if not out.wrap_frame.winfo_ismapped(): out.wrap_frame.pack(fill="x", pady=4)
-            problems = [plain(r["msg"]) for r in s.get("codeHas", []) if not re.search(r["re"], code, re.M)]
+            passed, problems = r["passed"], [plain(p) for p in r["problems"]]
             if passed == len(tests) and not problems:
                 fb.configure(text="✓ כל %d הבדיקות עברו! %s" % (len(tests), plain(s.get("why", ""))), fg=GOOD); on_done(True)
             else:
                 fails[0] += 1
                 msg = ["עברו %d מתוך %d בדיקות." % (passed, len(tests))] if passed < len(tests) else []
                 msg += problems
-                if first_fail:
-                    i, t, res, src = first_fail
-                    tips = explain_error(src, res["stderr"]) if res.get("stderr") else ([want_text(t)] if ("has" in t or "hasnot" in t) else explain_output(code, res.get("stdout", ""), t.get("expect", "")))
-                    if tips: msg.append("🧠 בבדיקה %d:\n" % (i + 1) + "\n".join(tips))
+                if r["first_fail"] is not None and r["advice"]:
+                    msg.append("🧠 בבדיקה %d:\n" % (r["first_fail"] + 1) + "\n".join(r["advice"]))
                 fb.configure(text="✗ " + "\n".join(msg), fg=BAD)
                 if fails[0] >= 2: bsol.pack(side="right", padx=4)
 
@@ -921,11 +905,21 @@ class App:
             c = self.card(); self.label(c, "🏅 בדרך לתעודה", self.f_h)
             self.label(c, "%d מתוך %d שיעורי ליבה הושלמו. כשתסיים את כולם, תופיע כאן תעודת סיום עם השם שלך%s." % (core_dn, len(core_ls), "" if self.P.get("name") else " (את השם מכניסים בהגדרות)"))
         if COURSE.get("week"):
-            c = self.card(); self.label(c, "תוכנית לשבוע", self.f_h)
+            by_id = {l["id"]: l for u in UNITS for l in u["lessons"]}
+            planned = [x for d in COURSE["week"] for x in d.get("ids", []) if x in by_id]
+            today = [x for x in planned if not self.st(x)["done"]][:COURSE.get("daily", 2)]
+            if today:
+                c = self.card(ACCENT_SOFT); self.label(c, "🎯 היעד להיום: %d שיעורים" % len(today), self.f_h, bg=ACCENT_SOFT)
+                r = tk.Frame(c, bg=ACCENT_SOFT); r.pack(fill="x")
+                for x in today:
+                    self.button(r, "%s · %s" % (x, by_id[x]["title"]), lambda x=x: self.show_lesson(x))
+                self.label(c, "זה מספיק להיום. עדיף מעט כל יום מאשר הרבה פעם בשבוע.", self.f_small, MUTED, ACCENT_SOFT)
+            c = self.card(); self.label(c, "התוכנית: 7 שבועות (בערך 2 שיעורים ביום, 6 ימים בשבוע)", self.f_h)
             for d in COURSE["week"]:
-                ls = [l for u in UNITS if u["num"] in d["units"] for l in u["lessons"]]
-                k = sum(1 for l in ls if self.st(l["id"])["done"])
-                self.label(c, "יום %d: %s  —  %d/%d %s" % (d["day"], d["title"], k, len(ls), "✓" if ls and k == len(ls) else ""))
+                ls = [x for x in d.get("ids", []) if x in by_id]
+                k = sum(1 for x in ls if self.st(x)["done"])
+                self.label(c, "שבוע %d: %s  —  %d/%d %s" % (d["week"], d["title"], k, len(ls), "✓" if ls and k == len(ls) else ""))
+            self.label(c, "אחרי התוכנית: יחידות ההעשרה (אנדרואיד) והקורס של CodeBloom.", self.f_small, MUTED)
         for m in COURSE.get("map", []):
             c = self.card(); self.label(c, "%d. %s" % (m["num"], m["title"]), self.f_h); self.label(c, plain(m["desc"]), fg=MUTED)
         c = self.card(); self.label(c, "איך עובדים", self.f_h)

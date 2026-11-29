@@ -204,7 +204,7 @@ def course_summary():
             if k["k"] == "mc":
                 steps.append(MC(tag, k["q"], k["opts"], k["ans"], k.get("why", ""), k.get("code")))
             elif k["k"] == "bug":
-                steps.append(MC(tag, k["q"], ["שורה %d:  %s" % (i + 1, ln) for i, ln in enumerate(k["lines"])], k["ans"], k.get("why", ""), "\n".join(k["lines"])))
+                steps.append({**MC(tag, k["q"], ["שורה %d:  %s" % (i + 1, ln) for i, ln in enumerate(k["lines"])], k["ans"], k.get("why", ""), "\n".join(k["lines"])), "noShuffle": True})
             elif k["k"] == "fill":
                 steps.append(P(tag, k["q"] + " (כתבי רק את מה שחסר במקום ___)", k["code"], k["acc"][0], k.get("why", ""), alt=k["acc"][1:] or None, fill=True, stdin="16"))
             elif k["k"] == "order":
