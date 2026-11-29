@@ -63,7 +63,9 @@ def explain_error(code, stderr, stdin=""):
     out = []
     where = ("בשורה %d" % lineno) if lineno else ""
     if where:
-        out.append("📍 הבעיה %s:  %s" % (where, text) if text else "📍 הבעיה %s." % where)
+        out.append("📍 הבעיה %s:" % where)
+        if text:
+            out.append("      " + text)
     defined = _names_in(code)
 
     if etype == "NameError":

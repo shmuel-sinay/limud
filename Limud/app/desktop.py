@@ -110,6 +110,27 @@ def norm(s):
     return "\n".join(x.rstrip() for x in str(s).replace("\r", "").split("\n")).strip()
 
 
+_HEB = re.compile(r"[\u0590-\u05FF]")
+_LTR_RUN = re.compile(r"[A-Za-z0-9_\\/.\-+*=<>!%&|^~#@$'\"()\[\]{}:;,?`]+(?:[ \t]+[A-Za-z0-9_\\/.\-+*=<>!%&|^~#@$'\"()\[\]{}:;,?`]+)*")
+
+
+def bidi(text):
+    """In lines that mix Hebrew with code/English, wrap each code run in
+    LEFT-TO-RIGHT EMBEDDING ... POP marks, so Windows keeps it in order
+    (otherwise e.g. print("x") inside a Hebrew sentence comes out scrambled)."""
+    if not text or not _HEB.search(text):
+        return text
+    out = []
+    for line in text.split("\n"):
+        first = re.search(r"[A-Za-z\u0590-\u05FF]", line)
+        if first and not _HEB.match(first.group(0)):
+            line = "\u202a" + line + "\u202c"  # a code line: keep the whole line left-to-right
+        elif _HEB.search(line):
+            line = _LTR_RUN.sub(lambda m: m.group(0) if not re.search(r"[A-Za-z0-9]", m.group(0)) else "\u202a" + m.group(0) + "\u202c", line)
+        out.append(line)
+    return "\n".join(out)
+
+
 # ---------------------------------------------------------------- tokenizer (same as web)
 KW = set("False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield".split())
 BI = set("print input len range str int float bool list dict set tuple type open sorted sum min max abs round enumerate zip isinstance exit".split())
@@ -280,7 +301,7 @@ class App:
                 lb.pack(fill="x")
                 continue
             font = self.f_h if kind == "h" else self.f_body
-            lb = tk.Label(box, text=text, font=font, bg="#f3f1ea" if kind == "row" else bg, fg=INK, justify="right", anchor="e", wraplength=700, padx=4)
+            lb = tk.Label(box, text=bidi(text), font=font, bg="#f3f1ea" if kind == "row" else bg, fg=INK, justify="right", anchor="e", wraplength=700, padx=4)
             lb.pack(fill="x", pady=(6 if kind == "h" else 2, 2))
             labels.append(lb)
 
@@ -292,7 +313,13 @@ class App:
         return box
 
     def label(self, parent, text, font=None, fg=INK, bg=PANEL):
-        lb = tk.Label(parent, text=text, font=font or self.f_body, fg=fg, bg=bg, justify="right", anchor="e", wraplength=800)
+        lb = tk.Label(parent, text=bidi(text), font=font or self.f_body, fg=fg, bg=bg, justify="right", anchor="e", wraplength=800)
+        _orig = lb.configure
+
+        def _conf(*a, **kw):
+            if "text" in kw: kw["text"] = bidi(kw["text"])
+            return _orig(*a, **kw)
+        lb.configure = lb.config = _conf
         lb.pack(fill="x")
         lb.bind("<Configure>", lambda e: lb.configure(wraplength=max(200, e.width - 10)))
         return lb
@@ -309,7 +336,7 @@ class App:
     def set_info(self, text, word=None):
         self.info.configure(state="normal"); self.info.delete("1.0", "end")
         if word: self.info.insert("end", word + "\n", "w")
-        self.info.insert("end", text, "r"); self.info.configure(state="disabled")
+        self.info.insert("end", bidi(text), "r"); self.info.configure(state="disabled")
 
     def show_gloss(self, tok, explain):
         g = gloss_for(tok, explain or {})
@@ -409,7 +436,7 @@ class App:
             box.xs.pack_forget()
         lines = explain_error(src, res["stderr"]) if (src is not None and res.get("stderr")) else []
         if lines:
-            box.adv.configure(text="🧠 מה קרה כאן:\n" + "\n".join(lines)); box.adv.pack(fill="x", pady=(4, 0))
+            box.adv.configure(text=bidi("🧠 מה קרה כאן:\n" + "\n".join(lines))); box.adv.pack(fill="x", pady=(4, 0))
         else:
             box.adv.pack_forget()
         if not box.wrap_frame.winfo_ismapped(): box.wrap_frame.pack(fill="x", pady=4)
@@ -459,7 +486,7 @@ class App:
             all_tags = list(tags) + [tg]
             if action is not None and action == cur:
                 all_tags.append("cur"); cur_index[0] = nav.index("end-1c")
-            nav.insert("end", text + "\n", tuple(all_tags))
+            nav.insert("end", bidi(text) + "\n", tuple(all_tags))
             if action is not None:
                 nav.tag_bind(tg, "<Button-1>", lambda e, a=action: self.nav_go(a))
                 nav.tag_bind(tg, "<Enter>", lambda e: nav.configure(cursor="hand2"))
@@ -517,7 +544,7 @@ class App:
                 fb.configure(text="✗ לא בדיוק. " + (plain(w) if w else "נסה שוב."), fg=BAD)
             on_done(ok)
         for i, o in enumerate(s["opts"]):
-            b = tk.Button(c, text=plain(o), font=self.f_body, bg=PANEL, fg=INK, anchor="e", justify="right", relief="groove",
+            b = tk.Button(c, text=bidi(plain(o)), font=self.f_body, bg=PANEL, fg=INK, anchor="e", justify="right", relief="groove",
                           padx=10, pady=4, cursor="hand2", command=lambda k=i: pick(k), wraplength=760)
             b.pack(fill="x", pady=2, before=fb)
             b.bind("<Configure>", lambda e, bb=b: bb.configure(wraplength=max(200, e.width - 30)))
