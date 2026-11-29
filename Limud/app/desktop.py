@@ -441,12 +441,12 @@ class App:
             box.adv.pack_forget()
         if not box.wrap_frame.winfo_ismapped(): box.wrap_frame.pack(fill="x", pady=4)
 
-    def run_async(self, code, stdin, done):
+    def run_async(self, code, stdin, done, quiet=False):
         """Runs code in a background thread; the result is handed back to the
         UI thread through a queue (Tk must only be touched from the UI thread)."""
         def work():
             try:
-                res = run_user_code(code, stdin or "")
+                res = run_user_code(code, stdin or "", quiet)
             except Exception as e:
                 res = {"stdout": "", "stderr": "שגיאה פנימית בהרצה: %s" % e, "code": -1}
             self.results.put((done, res))
@@ -600,7 +600,7 @@ class App:
             lines = []
             for i, t in enumerate(shown):
                 inp = t.get("call") or (t.get("stdin") or "(בלי קלט)").replace("\n", " | ")
-                lines.append("%d)  %s:  %s      ←  ציפינו:  %s" % (i + 1, col, inp, t["expect"].replace("\n", " | ")))
+                lines.append("%d)  %s:  %s      ←  ציפינו:  %s" % (i + 1, col, inp, (("צריך להופיע: " + ", ".join(t["has"])) if t.get("has") else t["expect"]).replace("\n", " | ")))
             tv = self._fixed_text(c, "\n".join(lines), "#f3f1ea"); tv.configure(fg=INK); tv.insert("1.0", "\n".join(lines)); tv.configure(state="disabled")
         ed = self.editor(c, s.get("start", ""), s.get("rows"))
         sin = None
@@ -642,7 +642,7 @@ class App:
                     return finish_tests(code, results)
                 t = tests[i]
                 src = code + ("\nprint(%s)" % t["call"] if t.get("call") else "")
-                self.run_async(src, t.get("stdin", ""), lambda res: (results.append((t, res, src)), one(i + 1)))
+                self.run_async(src, t.get("stdin", ""), lambda res: (results.append((t, res, src)), one(i + 1)), True)
             one(0)
 
         def finish_tests(code, results):
@@ -650,11 +650,12 @@ class App:
             passed = 0
             report, first_fail = [], None
             for i, (t, res, src) in enumerate(results):
-                ok = not res.get("stderr") and norm(res.get("stdout", "")) == norm(t["expect"])
+                ok = not res.get("stderr") and (all(h in res.get("stdout", "") for h in t["has"]) if t.get("has") else norm(res.get("stdout", "")) == norm(t["expect"]))
                 passed += ok
                 got = res["stderr"].strip().splitlines()[-1] if res.get("stderr") else res.get("stdout", "").strip()
                 inp = "(מוסתר)" if t.get("hidden") and ok else (t.get("call") or (t.get("stdin") or "(בלי קלט)").replace("\n", " | "))
-                report.append("%s בדיקה %d: %s  ←  ציפינו: %s  |  יצא: %s" % ("✓" if ok else "✗", i + 1, inp, t["expect"].replace("\n", " | "), got.replace("\n", " | ")))
+                want = ("צריך להופיע: " + ", ".join(t["has"])) if t.get("has") else t["expect"]
+                report.append("%s בדיקה %d: %s  ←  ציפינו: %s  |  יצא: %s" % ("✓" if ok else "✗", i + 1, inp, want.replace("\n", " | "), got.replace("\n", " | ")))
                 if not ok and first_fail is None: first_fail = (i, t, res, src)
             box = "\n".join(report)
             out.configure(state="normal"); out.delete("1.0", "end"); out.insert("end", box)
@@ -670,7 +671,7 @@ class App:
                 msg += problems
                 if first_fail:
                     i, t, res, src = first_fail
-                    tips = explain_error(src, res["stderr"]) if res.get("stderr") else explain_output(code, res.get("stdout", ""), t["expect"])
+                    tips = explain_error(src, res["stderr"]) if res.get("stderr") else (["הפלט צריך לכלול: " + ", ".join(t["has"])] if t.get("has") else explain_output(code, res.get("stdout", ""), t["expect"]))
                     if tips: msg.append("🧠 בבדיקה %d:\n" % (i + 1) + "\n".join(tips))
                 fb.configure(text="✗ " + "\n".join(msg), fg=BAD)
                 if fails[0] >= 2: bsol.pack(side="right", padx=4)

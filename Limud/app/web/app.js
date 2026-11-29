@@ -50,10 +50,10 @@
   function findLesson(id) { return allLessons().find(x => x.l.id === id); }
   function norm(s) { return String(s).replace(/\r/g, "").split("\n").map(x => x.replace(/\s+$/, "")).join("\n").trim(); }
 
-  async function runCode(code, stdin, expect) {
+  async function runCode(code, stdin, expect, quiet) {
     if (!server) return { stdout: "", stderr: "אין חיבור לפייתון. כדי להריץ קוד, פתח את התוכנה דרך הקובץ START.bat", code: -2 };
     try {
-      const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, stdin: stdin || "", expect: expect === undefined ? null : expect }) });
+      const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, stdin: stdin || "", expect: expect === undefined ? null : expect, quiet_input: !!quiet }) });
       return await r.json();
     } catch (e) { return { stdout: "", stderr: "החיבור לתוכנה נותק. האם חלון START.bat עדיין פתוח?", code: -2 }; }
   }
@@ -317,7 +317,7 @@
     if (step.tests) {
       const shown = step.tests.filter(t => !t.hidden);
       let th = "<b>🧪 מקרי בדיקה</b> (הקוד שלך ייבדק מול " + step.tests.length + " בדיקות" + (shown.length < step.tests.length ? ", חלקן מוסתרות" : "") + "):<table class='t'><tr><th>#</th><th>" + (step.tests[0].call ? "קריאה" : "קלט") + "</th><th>הפלט הצפוי</th></tr>";
-      shown.forEach((t, i) => { th += "<tr><td>" + (i + 1) + "</td><td class='c' style='white-space:pre'>" + esc(t.call || (t.stdin || "(בלי קלט)")) + "</td><td class='c' style='white-space:pre'>" + esc(t.expect) + "</td></tr>"; });
+      shown.forEach((t, i) => { th += "<tr><td>" + (i + 1) + "</td><td class='c' style='white-space:pre'>" + esc(t.call || (t.stdin || "(בלי קלט)")) + "</td><td class='c' style='white-space:pre'>" + esc(t.has ? "צריך להופיע: " + t.has.join(", ") : t.expect) + "</td></tr>"; });
       c.appendChild(el("div", "", th + "</table>"));
     }
     const ed = editor(step.start || "", step.rows); c.appendChild(ed);
@@ -341,11 +341,11 @@
         for (let i = 0; i < step.tests.length; i++) {
           const t = step.tests[i];
           const code = ed.value + (t.call ? "\nprint(" + t.call + ")" : "");
-          const res = await runCode(code, t.stdin || "", t.expect);
-          const ok = !res.stderr && norm(res.stdout) === norm(t.expect);
+          const res = await runCode(code, t.stdin || "", t.has ? undefined : t.expect, true);
+          const ok = !res.stderr && (t.has ? t.has.every(h => res.stdout.includes(h)) : norm(res.stdout) === norm(t.expect));
           if (ok) passed++; else if (!firstFail) firstFail = { t, res, i };
           const got = res.stderr ? (res.stderr.trim().split("\n").pop()) : res.stdout;
-          rows += "<tr><td>" + (ok ? "✓" : "✗") + " " + (i + 1) + "</td><td class='c' style='white-space:pre'>" + esc(t.hidden && ok ? "(מוסתר)" : (t.call || t.stdin || "(בלי קלט)")) + "</td><td class='c' style='white-space:pre'>" + esc(t.expect) + "</td><td class='c' style='white-space:pre'>" + esc(got) + "</td></tr>";
+          rows += "<tr><td>" + (ok ? "✓" : "✗") + " " + (i + 1) + "</td><td class='c' style='white-space:pre'>" + esc(t.hidden && ok ? "(מוסתר)" : (t.call || t.stdin || "(בלי קלט)")) + "</td><td class='c' style='white-space:pre'>" + esc(t.has ? "צריך להופיע: " + t.has.join(", ") : t.expect) + "</td><td class='c' style='white-space:pre'>" + esc(got) + "</td></tr>";
         }
         run.disabled = false;
         out.hidden = false;

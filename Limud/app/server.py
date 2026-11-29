@@ -7,6 +7,7 @@ Only listens on 127.0.0.1 (this computer only).
 """
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -30,13 +31,29 @@ os.makedirs(DATA_DIR, exist_ok=True)
 _progress_lock = threading.Lock()
 
 
-def run_user_code(code, stdin_text=""):
-    """Write the code to a temp file and run it with the bundled Python."""
+RUNNER = """import builtins, sys
+_real_input = builtins.input
+def _quiet_input(prompt=""):
+    return _real_input()
+builtins.input = _quiet_input
+_src = open(sys.argv[1], encoding="utf-8").read()
+exec(compile(_src, "my_code.py", "exec"), {"__name__": "__main__"})
+"""
+
+
+def run_user_code(code, stdin_text="", quiet_input=False):
+    """Write the code to a temp file and run it with the bundled Python.
+    quiet_input=True: input() does not print its prompt (used by test cases,
+    so only the program's real output is compared)."""
     work = os.path.join(DATA_DIR, "run")
     os.makedirs(work, exist_ok=True)
     path = os.path.join(work, "my_code.py")
     with open(path, "w", encoding="utf-8") as f:
         f.write(code)
+    runner = os.path.join(work, "_runner.py")
+    if quiet_input:
+        with open(runner, "w", encoding="utf-8") as f:
+            f.write(RUNNER)
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
@@ -48,7 +65,7 @@ def run_user_code(code, stdin_text=""):
     start = time.time()
     try:
         p = subprocess.run(
-            [PYTHON_EXE, "-X", "utf8", path],
+            [PYTHON_EXE, "-X", "utf8", runner, path] if quiet_input else [PYTHON_EXE, "-X", "utf8", path],
             input=stdin_text,
             capture_output=True,
             text=True,
@@ -68,6 +85,8 @@ def run_user_code(code, stdin_text=""):
         rc = -1
     # Show the file as "my_code.py" in tracebacks instead of the long temp path
     err = err.replace(path, "my_code.py")
+    if quiet_input:  # hide the runner's own frame from the traceback
+        err = re.sub(r'  File "[^"]*_runner\.py", line \d+, in <module>\n(?:    .*\n)?(?:    [ ~^]+\n)?', "", err)
     return {"stdout": out, "stderr": err, "code": rc, "ms": int((time.time() - start) * 1000)}
 
 
@@ -153,7 +172,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": "bad json"}, 400)
         if self.path == "/api/run":
             code = body.get("code", "")
-            res = run_user_code(code, body.get("stdin", ""))
+            res = run_user_code(code, body.get("stdin", ""), bool(body.get("quiet_input")))
             try:
                 from advice import explain_error, explain_output
                 adv = explain_error(code, res.get("stderr", ""))
