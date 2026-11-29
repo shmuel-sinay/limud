@@ -11,6 +11,21 @@
   // and that gives it away. Keep only the answer in the option, and show the explanation after answering.
   var CUT = /(\.\s|!\s|,\s*כי\s|\sכי\s|,\s*ולכן\s|,\s*אבל\s|\s—\s|\s-\s|\s\(|:\s|,\s)/;
   function plainLen(x) { return String(x).replace(/<[^>]+>/g, "").length; }
+  // hand-written options (lessons/mcfix.js) for questions whose right answer gave itself away
+  var FIX = window.MC_FIX || {};
+  function plainQ(x) { return String(x || "").replace(/<[^>]+>/g, "").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&").trim(); }
+  function applyFix(lid, s) {
+    if (s.t !== "mc" || s._fixed || !FIX[lid]) return;
+    var q = plainQ(s.q), table = FIX[lid];
+    for (var key in table) {
+      if (q.indexOf(key) === 0 && table[key].length === s.opts.length) {
+        var oldRight = s.opts[s.a], fixed = table[key];
+        if (plainQ(oldRight) !== fixed[s.a]) s.why = plainQ(oldRight) + (s.why ? ". " + s.why : "");  // the full answer becomes the explanation
+        s.opts = fixed.slice(); s.keepLong = true; s._fixed = true;
+        return;
+      }
+    }
+  }
   function trimGiveaway(s) {
     if (s.t !== "mc" || s.keepLong || s._trimmed || !s.opts || s.opts.length < 2) return;
     var right = s.opts[s.a], other = 0;
@@ -21,6 +36,9 @@
     var head = right.slice(0, m.index).trim(), rest = right.slice(m.index).replace(/^[.,:!\s—-]+/, "").trim();
     if (!rest) return;
     if ((head.match(/\(/g) || []).length !== (head.match(/\)/g) || []).length) return;  // don't cut a bracket in half
+    if ((head.match(/\[/g) || []).length !== (head.match(/\]/g) || []).length) return;
+    if ((plainQ(head).match(/["״]/g) || []).length % 2) return;  // nor a quotation
+    if (/<span class='c'>[^<]*$/.test(head) || /class="c">[^<]*$/.test(head)) return;  // nor a piece of code
     s.opts = s.opts.slice(); s.opts[s.a] = head;
     if (s.why && !/[.!?)]$/.test(rest)) rest += ".";
     s.why = head + ": " + rest + (s.why ? " " + s.why : "");
@@ -58,6 +76,7 @@
         l.steps = l.steps.concat(PC[l.id]);
         l._practiceCMerged = true;
       }
+      (l.pre || []).concat(l.steps).forEach(function (s) { applyFix(l.id, s); });
       (l.pre || []).forEach(trimGiveaway);
       l.steps.forEach(trimGiveaway);
       giveIds(l);
