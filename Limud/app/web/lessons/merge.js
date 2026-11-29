@@ -5,6 +5,7 @@
   var M = window.MASHAL || {};
   var D = window.DEEPEN || {};
   var PB = window.PRACTICE_B || {};
+  var PC = window.PRACTICE_C || {};
   (window.UNITS || []).forEach(function (u) {
     u.lessons.forEach(function (l) {
       if (M[l.id]) l.mashal = M[l.id];
@@ -19,6 +20,10 @@
       if (PB[l.id] && !l._practiceBMerged) {
         l.steps = l.steps.concat(PB[l.id]);
         l._practiceBMerged = true;
+      }
+      if (PC[l.id] && !l._practiceCMerged) {
+        l.steps = l.steps.concat(PC[l.id]);
+        l._practiceCMerged = true;
       }
     });
   });

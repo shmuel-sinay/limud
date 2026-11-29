@@ -451,12 +451,32 @@ class App:
             box.adv.pack_forget()
         if not box.wrap_frame.winfo_ismapped(): box.wrap_frame.pack(fill="x", pady=4)
 
-    def run_async(self, code, stdin, done, quiet=False):
+    def files_box(self, c, s, editable):
+        """Extra files next to the main code (s["files"]), so it can import them.
+        Returns a function that gives their current text."""
+        files = s.get("files") or {}
+        if not files:
+            return lambda: None
+        self.label(c, "📁 בתיקייה יש %d קבצים. הקוד הראשי נמצא למטה, ואלה הקבצים שלידו:" % (len(files) + 1), self.f_small, MUTED)
+        eds = {}
+        for name, text in files.items():
+            self.label(c, "📄 " + name, self.f_bold, ACCENT)
+            if editable:
+                eds[name] = self.editor(c, text)
+            else:
+                self.code_view(c, text, None)
+        self.label(c, "📄 %s (הקוד הראשי)" % s.get("main", "main.py"), self.f_bold, ACCENT)
+        def get():
+            return {n: (eds[n].get("1.0", "end-1c") if n in eds else t) for n, t in files.items()}
+        get.eds = eds  # so "show solution" can fill them too
+        return get
+
+    def run_async(self, code, stdin, done, quiet=False, files=None):
         """Runs code in a background thread; the result is handed back to the
         UI thread through a queue (Tk must only be touched from the UI thread)."""
         def work():
             try:
-                res = run_user_code(code, stdin or "", quiet)
+                res = run_user_code(code, stdin or "", quiet, files)
             except Exception as e:
                 res = {"stdout": "", "stderr": "שגיאה פנימית בהרצה: %s" % e, "code": -1}
             self.results.put((done, res))
@@ -569,6 +589,7 @@ class App:
         c = self.card(parent=parent)
         self.label(c, tag, self.f_small, ACCENT)
         self.rich(c, s.get("q") or "קרא את הקוד וכתוב בדיוק מה יופיע על המסך כשנריץ אותו:")
+        self.files_box(c, s, False)
         self.code_view(c, s["code"], s.get("explain"))
         ans = tk.Text(c, font=self.f_code, height=max(1, str(s["answer"]).count("\n") + 1), bd=1, relief="solid", padx=6, pady=4)
         ans.pack(fill="x", pady=4)
@@ -612,6 +633,7 @@ class App:
                 inp = t.get("label") or t.get("call") or t.get("setvar") or (t.get("stdin") or "(בלי קלט)").replace("\n", " | ")
                 lines.append("%d)  %s:  %s      ←  ציפינו:  %s" % (i + 1, col, inp, want_text(t).replace("\n", " | ")))
             tv = self._fixed_text(c, "\n".join(lines), "#f3f1ea"); tv.configure(fg=INK); tv.insert("1.0", "\n".join(lines)); tv.configure(state="disabled")
+        get_files = self.files_box(c, s, True)
         ed = self.editor(c, s.get("start", ""), s.get("rows"))
         sin = None
         if "stdin" in s and not tests:
@@ -658,7 +680,7 @@ class App:
                 if t.get("setup"): src += "\n" + t["setup"]
                 if t.get("before"): src = t["before"] + "\n" + src
                 if t.get("call"): src += "\nprint(%s)" % t["call"]
-                self.run_async(src, t.get("stdin", ""), lambda res: (results.append((t, res, src)), one(i + 1)), True)
+                self.run_async(src, t.get("stdin", ""), lambda res: (results.append((t, res, src)), one(i + 1)), True, get_files())
             one(0)
 
         def finish_tests(code, results):
@@ -696,10 +718,13 @@ class App:
             brun.configure(state="disabled")
             if tests:
                 return run_tests()
-            self.run_async(ed.get("1.0", "end-1c"), sin.get("1.0", "end-1c") if sin else s.get("stdin", ""), done)
+            self.run_async(ed.get("1.0", "end-1c"), sin.get("1.0", "end-1c") if sin else s.get("stdin", ""), done, False, get_files())
 
         def show_solution():
             ed.delete("1.0", "end"); ed.insert("1.0", s.get("solution", ""))
+            for n, text in (s.get("solutionFiles") or {}).items():
+                if n in getattr(get_files, "eds", {}):
+                    get_files.eds[n].delete("1.0", "end"); get_files.eds[n].insert("1.0", text)
             fb.configure(text="זה פתרון אפשרי. הרץ אותו, ואחר כך נסה לכתוב שוב בעצמך בלי להסתכל.", fg=INK)
         brun = self.button(r, "▶ הרץ ובדוק", run, True)
         self.button(r, "💡 רמז", lambda: fb.configure(text="💡 " + plain(s.get("hint", "קרא שוב את ההסבר.")), fg=INK))
@@ -719,6 +744,7 @@ class App:
             self.lines_view(c, s["code"], {})
         else:
             self.label(c, "👆 לחץ על כל מילה בקוד כדי לראות מה היא אומרת (בתחתית החלון)", self.f_small, MUTED)
+            get_files = self.files_box(c, s, s.get("run", True))
             view = self.code_view(c, s["code"], s.get("explain"))
             ed = None
             sin = None
@@ -733,7 +759,7 @@ class App:
                 def run():
                     brun.configure(state="disabled")
                     code = state["ed"].get("1.0", "end-1c") if state["ed"] else s["code"]
-                    self.run_async(code, sin.get("1.0", "end-1c") if sin else "", lambda res, c=code: (brun.configure(state="normal"), self.show_output(out, res, c)))
+                    self.run_async(code, sin.get("1.0", "end-1c") if sin else "", lambda res, c=code: (brun.configure(state="normal"), self.show_output(out, res, c)), False, get_files())
 
                 def edit():
                     if state["ed"] is None:

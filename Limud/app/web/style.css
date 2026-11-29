@@ -55,6 +55,7 @@ h2{font-size:21px;margin:26px 0 8px}
 .kbd,.c{font-family:var(--mono);background:#efece5;border:1px solid var(--line);border-radius:5px;padding:0 5px;direction:ltr;unicode-bidi:isolate;font-size:.92em}
 table.t{border-collapse:collapse;width:100%;margin:8px 0;font-size:15px}
 table.t td,table.t th{border:1px solid var(--line);padding:6px 8px;text-align:start;vertical-align:top}
+table.t td{overflow-wrap:anywhere}
 table.t th{background:var(--bg)}
 
 /* code */
@@ -134,3 +135,5 @@ input.search{width:100%;padding:8px 12px;font-size:16px;border:1px solid var(--l
   .side.open{transform:none}
   .main{padding:16px 16px 100px}
 }
+
+.fname{font-family:var(--mono);font-weight:700;margin:8px 0 2px;direction:ltr;text-align:left;color:var(--accent)}

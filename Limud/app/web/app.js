@@ -50,10 +50,10 @@
   function findLesson(id) { return allLessons().find(x => x.l.id === id); }
   function norm(s) { return String(s).replace(/\r/g, "").split("\n").map(x => x.replace(/\s+$/, "")).join("\n").trim(); }
 
-  async function runCode(code, stdin, expect, quiet) {
+  async function runCode(code, stdin, expect, quiet, files) {
     if (!server) return { stdout: "", stderr: "אין חיבור לפייתון. כדי להריץ קוד, פתח את התוכנה דרך הקובץ START.bat", code: -2 };
     try {
-      const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, stdin: stdin || "", expect: expect === undefined ? null : expect, quiet_input: !!quiet }) });
+      const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, stdin: stdin || "", expect: expect === undefined ? null : expect, quiet_input: !!quiet, files: files || null }) });
       return await r.json();
     } catch (e) { return { stdout: "", stderr: "החיבור לתוכנה נותק. האם חלון START.bat עדיין פתוח?", code: -2 }; }
   }
@@ -158,6 +158,21 @@
   function hidePop() { pop.hidden = true; document.querySelectorAll(".tk.sel").forEach(x => x.classList.remove("sel")); }
   document.addEventListener("click", e => { if (!pop.contains(e.target)) hidePop(); });
 
+  // Extra files that sit next to the main code (step.files = {"helpers.py": "..."}), so it can import them.
+  // Editable when the step can run; get() returns the current text of each file.
+  function filesBox(step, editable) {
+    const box = el("div", ""), eds = {};
+    const names = Object.keys(step.files || {});
+    if (!names.length) return { el: box, get: () => null };
+    box.appendChild(el("div", "small", "📁 בתיקייה יש " + (names.length + 1) + " קבצים. הקוד הראשי נמצא למטה, ואלה הקבצים שלידו:"));
+    names.forEach(n => {
+      box.appendChild(el("div", "fname", "📄 " + esc(n)));
+      if (editable) { const e = editor(step.files[n]); eds[n] = e; box.appendChild(e); }
+      else box.appendChild(codeView(step.files[n]));
+    });
+    box.appendChild(el("div", "fname", "📄 " + esc(step.main || "main.py") + " (הקוד הראשי)"));
+    return { el: box, eds, get: () => { const o = {}; names.forEach(n => o[n] = eds[n] ? eds[n].value : step.files[n]); return o; } };
+  }
   function editor(value, rows) {
     const t = el("textarea", "ed"); t.value = value || ""; t.spellcheck = false; t.rows = rows || Math.max(4, (value || "").split("\n").length + 1);
     t.setAttribute("dir", "ltr"); t.setAttribute("autocomplete", "off"); t.setAttribute("autocapitalize", "off");
@@ -243,6 +258,7 @@
     const c = el("div", "card");
     c.appendChild(el("div", "quiz-tag", opts.tag || "מה יופיע על המסך?"));
     c.appendChild(el("div", "q", step.q || "קרא את הקוד וכתוב בדיוק מה יופיע על המסך כשנריץ אותו:"));
+    c.appendChild(filesBox(step, false).el);
     c.appendChild(codeView(step.code, step.explain));
     const multi = String(step.answer).includes("\n");
     const inp = multi ? el("textarea", "ans") : el("input", "ans");
@@ -287,6 +303,7 @@
       return c;
     }
     c.appendChild(el("div", "hint-click", "👆 לחץ על כל מילה או סימן בקוד כדי לראות מה הוא אומר"));
+    const fbox = filesBox(step, step.run !== false); c.appendChild(fbox.el);
     let view = codeView(step.code, step.explain); c.appendChild(view);
     const ed = editor(step.code); ed.hidden = true; c.appendChild(ed);
     let stdinBox = null;
@@ -300,7 +317,7 @@
       const run = el("button", "btn pri run", "הרץ");
       const edit = el("button", "btn", "✎ שנה את הקוד ונסה");
       const reset = el("button", "btn", "↺ החזר למקור"); reset.hidden = true;
-      run.onclick = async () => { run.disabled = true; out.hidden = false; out.textContent = "מריץ…"; renderOut(out, await runCode(ed.hidden ? step.code : ed.value, stdinBox ? stdinBox.value : "")); run.disabled = false; };
+      run.onclick = async () => { run.disabled = true; out.hidden = false; out.textContent = "מריץ…"; renderOut(out, await runCode(ed.hidden ? step.code : ed.value, stdinBox ? stdinBox.value : "", undefined, false, fbox.get())); run.disabled = false; };
       edit.onclick = () => { ed.hidden = false; view.hidden = true; edit.hidden = true; reset.hidden = false; ed.focus(); };
       reset.onclick = () => { ed.value = step.code; ed.hidden = true; view.hidden = false; edit.hidden = false; reset.hidden = true; };
       row.appendChild(run); row.appendChild(edit); row.appendChild(reset); c.appendChild(row);
@@ -325,9 +342,10 @@ function writeWidget(step, opts) {
     if (step.tests) {
       const shown = step.tests.filter(t => !t.hidden);
       let th = "<b>🧪 מקרי בדיקה</b> (הקוד שלך ייבדק מול " + step.tests.length + " בדיקות" + (shown.length < step.tests.length ? ", חלקן מוסתרות" : "") + "):<table class='t'><tr><th>#</th><th>" + (step.tests[0].call ? "קריאה" : "קלט") + "</th><th>הפלט הצפוי</th></tr>";
-      shown.forEach((t, i) => { th += "<tr><td>" + (i + 1) + "</td><td class='c' style='white-space:pre'>" + esc(t.label || t.call || t.setvar || (t.stdin || "(בלי קלט)")) + "</td><td class='c' style='white-space:pre'>" + esc(wantText(t)) + "</td></tr>"; });
+      shown.forEach((t, i) => { th += "<tr><td>" + (i + 1) + "</td><td class='c' style='white-space:pre-wrap;word-break:break-word'>" + esc(t.label || t.call || t.setvar || (t.stdin || "(בלי קלט)")) + "</td><td class='c' style='white-space:pre-wrap;word-break:break-word'>" + esc(wantText(t)) + "</td></tr>"; });
       c.appendChild(el("div", "", th + "</table>"));
     }
+    const fbox = filesBox(step, true); c.appendChild(fbox.el);
     const ed = editor(step.start || "", step.rows); c.appendChild(ed);
     let stdinBox = null;
     if (step.stdin !== undefined && !step.tests) { c.appendChild(el("div", "small", "קלט שיישלח לתוכנית:")); stdinBox = el("textarea", "stdin"); stdinBox.value = step.stdin; c.appendChild(stdinBox); }
@@ -354,11 +372,11 @@ function writeWidget(step, opts) {
           if (t.before) code = t.before + "\n" + code;
           if (t.call) code += "\nprint(" + t.call + ")";
           const loose = t.has || t.hasnot;
-          const res = await runCode(code, t.stdin || "", loose ? undefined : t.expect, true);
+          const res = await runCode(code, t.stdin || "", loose ? undefined : t.expect, true, fbox.get());
           const ok = !res.stderr && (loose ? (t.has || []).every(h => res.stdout.includes(h)) : norm(res.stdout) === norm(t.expect)) && !(t.hasnot || []).some(h => res.stdout.includes(h));
           if (ok) passed++; else if (!firstFail) firstFail = { t, res, i };
           const got = res.stderr ? (res.stderr.trim().split("\n").pop()) : res.stdout;
-          rows += "<tr><td>" + (ok ? "✓" : "✗") + " " + (i + 1) + "</td><td class='c' style='white-space:pre'>" + esc(t.hidden && ok ? "(מוסתר)" : (t.label || t.call || t.setvar || t.stdin || "(בלי קלט)")) + "</td><td class='c' style='white-space:pre'>" + esc(wantText(t)) + "</td><td class='c' style='white-space:pre'>" + esc(got) + "</td></tr>";
+          rows += "<tr><td>" + (ok ? "✓" : "✗") + " " + (i + 1) + "</td><td class='c' style='white-space:pre-wrap;word-break:break-word'>" + esc(t.hidden && ok ? "(מוסתר)" : (t.label || t.call || t.setvar || t.stdin || "(בלי קלט)")) + "</td><td class='c' style='white-space:pre-wrap;word-break:break-word'>" + esc(wantText(t)) + "</td><td class='c' style='white-space:pre-wrap;word-break:break-word'>" + esc(got) + "</td></tr>";
         }
         run.disabled = false;
         out.hidden = false;
@@ -378,7 +396,7 @@ function writeWidget(step, opts) {
         return;
       }
       run.disabled = true; out.hidden = false; out.textContent = "מריץ…";
-      const res = await runCode(ed.value, stdinBox ? stdinBox.value : (step.stdin || ""), step.expect);
+      const res = await runCode(ed.value, stdinBox ? stdinBox.value : (step.stdin || ""), step.expect, false, fbox.get());
       renderOut(out, res); run.disabled = false;
       const problems = [];
       if (step.expect !== undefined && norm(res.stdout) !== norm(step.expect)) problems.push("הפלט עוד לא בדיוק מה שביקשנו.");
@@ -390,7 +408,7 @@ function writeWidget(step, opts) {
       else { fails++; fb.className = "fb bad"; fb.innerHTML = "✗ " + problems.join("<br>") + (step.expect !== undefined ? "<br><small>הפלט שצריך לצאת:</small><div class='out'>" + esc(step.expect) + "</div>" : ""); if (fails >= 2) sol.hidden = false; }
     };
     hint.onclick = () => { fb.hidden = false; fb.className = "fb"; fb.style.background = "#fff8d6"; fb.innerHTML = "💡 " + (step.hint || "קרא שוב את ההסבר שמעל."); };
-    sol.onclick = () => { ed.value = step.solution || ""; fb.hidden = false; fb.className = "fb"; fb.style.background = "#fff8d6"; fb.innerHTML = "זה פתרון אפשרי. הרץ אותו, ואחר כך נסה לכתוב אותו שוב בעצמך בלי להסתכל."; manual.hidden = false; };
+    sol.onclick = () => { ed.value = step.solution || ""; Object.entries(step.solutionFiles || {}).forEach(([n, v]) => { if (fbox.eds && fbox.eds[n]) fbox.eds[n].value = v; }); fb.hidden = false; fb.className = "fb"; fb.style.background = "#fff8d6"; fb.innerHTML = "זה פתרון אפשרי. הרץ אותו, ואחר כך נסה לכתוב אותו שוב בעצמך בלי להסתכל."; manual.hidden = false; };
     manual.onclick = () => finish(true);
     if (opts.answered) { ed.value = step.solution || ed.value; fb.hidden = false; fb.className = "fb good"; fb.innerHTML = "✓ בוצע."; }
     return c;

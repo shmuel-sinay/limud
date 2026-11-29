@@ -52,6 +52,8 @@ for i, slug in enumerate(ORDER):
             if not st["q"]:
                 st["q"] = "השלימו את הקוד (החליפו את ___) והריצו. הפלט הצפוי מופיע בטבלת הבדיקות."
             st["hint"] = st["hint"] or "החליפי את ___ במה שחסר, והריצי."
+    # the starter of exercise 4 (two files) is in MANUAL now, with its names.py
+    steps = [st for st in steps if not (st["t"] == "code" and "from names import" in st["code"])]
     if slug in AUTO:
         steps = steps + AUTO[slug]()
     steps += MANUAL.get(slug, [])

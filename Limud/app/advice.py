@@ -7,6 +7,7 @@ Pure functions, no tkinter, so both the desktop and the web server use it.
 import difflib
 import keyword
 import re
+import sys
 
 BUILTINS = set("print input len range str int float bool list dict set tuple type open sorted sum min max abs round enumerate zip isinstance exit".split())
 
@@ -85,6 +86,9 @@ def explain_error(code, stderr, stdin=""):
             out.append("💡 אם זה אמור להיות טקסט, שכחת מרכאות: \"%s\"." % name)
         else:
             out.append("💡 צריך ליצור את הפתק לפני שמשתמשים בו (%s = ...), או לשים מרכאות אם זה טקסט." % name)
+    elif etype == "SyntaxError" and re.search(r"^\s*(pip3?|python -m pip)\s", code, re.M):
+        out.append("❓ pip היא לא פקודה של פייתון, אלא פקודה של חלון הפקודות (CMD).")
+        out.append("💡 כאן בתוכנה: כתוב את שורת ה-pip לבד בתא, בלי קוד פייתון אחר, והרץ. אחר כך, בתא חדש, כתוב import.")
     elif etype == "SyntaxError" or etype == "IndentationError" or etype == "TabError":
         low = msg.lower()
         if "expected ':'" in low:
@@ -167,6 +171,13 @@ def explain_error(code, stderr, stdin=""):
     elif etype == "KeyError":
         out.append("❓ ביקשת מהמילון מפתח שאין בו: %s." % msg)
         out.append("💡 בדוק כתיב ואותיות גדולות/קטנות. אם המפתח אולי לא קיים, השתמש ב-.get(key, ברירת_מחדל).")
+    elif etype == "AttributeError" and re.search(r"module '\w+' has no attribute", msg):
+        mod, attr = re.search(r"module '(\w+)' has no attribute '(\w+)'", msg).groups()
+        out.append("❓ במודול %s אין דבר בשם %s." % (mod, attr))
+        if "consider renaming" in msg or "same name as the standard library" in msg:
+            out.append("💡 יש בתיקייה קובץ שלך בשם %s.py, ופייתון ייבאה אותו במקום המודול האמיתי. שנה את שם הקובץ." % mod)
+        else:
+            out.append("💡 אם %s.py הוא קובץ שלך: בדוק שכתבת בו def %s (באותו כתיב בדיוק). אם זה מודול מובנה: בדוק את הכתיב, או כתוב dir(%s) כדי לראות מה יש בו." % (mod, attr, mod))
     elif etype == "AttributeError":
         m = re.search(r"'(\w+)' object has no attribute '(\w+)'", msg)
         if m:
@@ -196,7 +207,15 @@ def explain_error(code, stderr, stdin=""):
         out.append("❓ חילוק באפס. בדוק שהמחלק לא 0, למשל כמות פריטים ברשימה ריקה.")
     elif etype in ("ModuleNotFoundError", "ImportError"):
         out.append("❓ חסר ארגז כלים (ספרייה): %s" % msg)
-        out.append("💡 בדוק כתיב (import os, ולא import OS). ספריות חיצוניות לא קיימות בפייתון של התוכנה.")
+        m = re.search(r"No module named '([\w.]+)'", msg)
+        mod = (m.group(1) if m else "").split(".")[0]
+        if mod in ("pyfiglet", "colorama"):
+            out.append("💡 זו חבילה חיצונית, וצריך להתקין אותה קודם. כתוב בתא נפרד: pip install %s, הרץ, ואז נסה שוב." % mod)
+        elif mod and re.match(r"^[a-z_]\w*$", mod) and mod not in sys.stdlib_module_names:
+            out.append("💡 אם זה קובץ שלך (%s.py), הוא צריך להיות באותה תיקייה. אם זו חבילה מהאינטרנט, בתוכנה יש רק pyfiglet ו-colorama (בלי אינטרנט)." % mod)
+            out.append("   ובדוק כתיב: import os, ולא import OS.")
+        else:
+            out.append("💡 בדוק כתיב (import os, ולא import OS).")
     elif etype == "EOFError":
         out.append("❓ התוכנית ביקשה input, אבל לא נשאר קלט.")
         out.append("💡 בתיבת הקלט צריכה להיות שורה לכל input שהתוכנית מבקשת.")

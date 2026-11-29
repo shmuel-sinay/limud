@@ -31,29 +31,59 @@ os.makedirs(DATA_DIR, exist_ok=True)
 _progress_lock = threading.Lock()
 
 
-RUNNER = """import builtins, sys
-_real_input = builtins.input
-def _quiet_input(prompt=""):
-    return _real_input()
-builtins.input = _quiet_input
-_src = open(sys.argv[1], encoding="utf-8").read()
-exec(compile(_src, "my_code.py", "exec"), {"__name__": "__main__"})
+RUNNER = """import builtins, os, sys
+# The bundled (embeddable) Python ignores the script's folder when importing,
+# so add it here: then `import helpers` finds helpers.py next to the code.
+# Packages installed with the course's pip live in data/site-packages.
+_path, _quiet, _site = sys.argv[1], sys.argv[2], sys.argv[3]
+sys.path[:0] = [os.path.dirname(os.path.abspath(_path)), _site]
+if _quiet == "1":  # tests: input() does not print its prompt
+    _real_input = builtins.input
+    def _quiet_input(prompt=""):
+        return _real_input()
+    builtins.input = _quiet_input
+sys.argv = [_path]
+_src = open(_path, encoding="utf-8").read()
+exec(compile(_src, "my_code.py", "exec"), {"__name__": "__main__", "__file__": _path})
 """
 
+SAFE_NAME = re.compile(r"^[\w\-]+\.(py|txt|csv|json)$")
 
-def run_user_code(code, stdin_text="", quiet_input=False):
+
+def run_user_code(code, stdin_text="", quiet_input=False, files=None):
     """Write the code to a temp file and run it with the bundled Python.
     quiet_input=True: input() does not print its prompt (used by test cases,
-    so only the program's real output is compared)."""
+    so only the program's real output is compared).
+    files: extra files ({"helpers.py": "..."}) written next to the code, so it can import them."""
     work = os.path.join(DATA_DIR, "run")
     os.makedirs(work, exist_ok=True)
+    start = time.time()
+    import limud_pip
+    if limud_pip.is_pip_command(code):
+        out, err, rc = limud_pip.run(code)
+        return {"stdout": out, "stderr": err, "code": rc, "ms": int((time.time() - start) * 1000)}
+    # remove the extra files of the previous exercise, so they don't get in the way
+    listing = os.path.join(work, ".extra_files")
+    if os.path.exists(listing):
+        for name in open(listing, encoding="utf-8").read().split():
+            try:
+                os.remove(os.path.join(work, name))
+            except OSError:
+                pass
+    names = []
+    for name, text in (files or {}).items():
+        if SAFE_NAME.match(name) and name != "my_code.py":
+            with open(os.path.join(work, name), "w", encoding="utf-8") as f:
+                f.write(text)
+            names.append(name)
+    with open(listing, "w", encoding="utf-8") as f:
+        f.write("\n".join(names))
     path = os.path.join(work, "my_code.py")
     with open(path, "w", encoding="utf-8") as f:
         f.write(code)
     runner = os.path.join(work, "_runner.py")
-    if quiet_input:
-        with open(runner, "w", encoding="utf-8") as f:
-            f.write(RUNNER)
+    with open(runner, "w", encoding="utf-8") as f:
+        f.write(RUNNER)
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
@@ -62,10 +92,9 @@ def run_user_code(code, stdin_text="", quiet_input=False):
     # No special creation flags: the child shares the START.bat console, so
     # programs it starts (adb, fastboot) don't pop up extra windows.
     flags = 0
-    start = time.time()
     try:
         p = subprocess.run(
-            [PYTHON_EXE, "-X", "utf8", runner, path] if quiet_input else [PYTHON_EXE, "-X", "utf8", path],
+            [PYTHON_EXE, "-X", "utf8", runner, path, "1" if quiet_input else "0", limud_pip.SITE_DIR],
             input=stdin_text,
             capture_output=True,
             text=True,
@@ -83,10 +112,9 @@ def run_user_code(code, stdin_text="", quiet_input=False):
             out = out.decode("utf-8", "replace")
         err = "הקוד רץ יותר מ-%d שניות ונעצר (אולי לולאה שלא נגמרת?)" % RUN_TIMEOUT
         rc = -1
-    # Show the file as "my_code.py" in tracebacks instead of the long temp path
-    err = err.replace(path, "my_code.py")
-    if quiet_input:  # hide the runner's own frame from the traceback
-        err = re.sub(r'  File "[^"]*_runner\.py", line \d+, in <module>\n(?:    .*\n)?(?:    [ ~^]+\n)?', "", err)
+    # Show the files by their short names in tracebacks, and hide the runner's own frame
+    err = err.replace(path, "my_code.py").replace(work + os.sep, "")
+    err = re.sub(r'  File "[^"]*_runner\.py", line \d+, in <module>\n(?:    .*\n)?(?:    [ ~^]+\n)?', "", err)
     return {"stdout": out, "stderr": err, "code": rc, "ms": int((time.time() - start) * 1000)}
 
 
@@ -172,7 +200,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": "bad json"}, 400)
         if self.path == "/api/run":
             code = body.get("code", "")
-            res = run_user_code(code, body.get("stdin", ""), bool(body.get("quiet_input")))
+            res = run_user_code(code, body.get("stdin", ""), bool(body.get("quiet_input")), body.get("files") or None)
             try:
                 from advice import explain_error, explain_output
                 adv = explain_error(code, res.get("stderr", ""))

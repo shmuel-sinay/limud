@@ -1348,11 +1348,6 @@ window.UNITS.push({
      "code": "# נחשי את המספר: randint בין 1 ל-20, ולולאת while"
     },
     {
-     "t": "code",
-     "code": "import random\nfrom names import names\n\n# הגרילי מי תנהל את השיעור הבא",
-     "run": false
-    },
-    {
      "t": "write",
      "tag": "תרגיל 1",
      "q": "השלימי את החסר: החליפי את שני ה-___ כך שהתוכנית תדפיס מספר אקראי בין 1 ל-10.",
@@ -1404,18 +1399,27 @@ window.UNITS.push({
     {
      "t": "write",
      "tag": "תרגיל 4 · אתגר · מגרילת שמות",
-     "q": "צרי רשימה עם שמות, והגרילי באמצעות random.choice מי תנהל את השיעור הבא. (באתר זה נעשה עם קובץ נפרד names.py. כאן כותבים הכול בקובץ אחד.)",
-     "start": "import random\n\n# רשימת שמות, והגרלה\n",
-     "solution": "import random\nnames = [\"דנה\", \"רות\", \"מיכל\", \"נועה\"]\nprint(\"השיעור הבא תנהל:\", random.choice(names))\n",
-     "hint": "",
+     "q": "יש שני קבצים: <span class='c'>names.py</span> ו-<span class='c'>main.py</span>. ב-names.py כתבי רשימה של 3 שמות לפחות. ב-main.py הגרילי באמצעות random.choice מי תנהל את השיעור הבא, והדפיסי. ההרצה היא תמיד של main.py.",
+     "start": "import random\nfrom names import names\n\n# הגרילי מי תנהל את השיעור הבא\n",
+     "tests": [
+      {
+       "label": "מגרילת שמות (רצה בלי שגיאה)",
+       "has": []
+      }
+     ],
+     "solution": "import random\nfrom names import names\n\nprint(\"השיעור הבא תנהל:\", random.choice(names))\n",
+     "hint": "קודם מלאי את הרשימה ב-names.py (אחרת random.choice תיכשל על רשימה ריקה). ב-main.py: random.choice(names).",
+     "files": {
+      "names.py": "# רשימת השמות של בנות הכיתה\nnames = []\n"
+     },
+     "solutionFiles": {
+      "names.py": "# רשימת השמות של בנות הכיתה\nnames = [\"דנה\", \"רות\", \"מיכל\", \"נועה\"]\n"
+     },
+     "main": "main.py",
      "codeHas": [
       {
        "re": "random\\.choice",
        "msg": "השתמשי ב-random.choice."
-      },
-      {
-       "re": "\\[",
-       "msg": "צריך רשימה של שמות."
       }
      ]
     },
@@ -1471,30 +1475,128 @@ window.UNITS.push({
      "html": "<p>שני תרגילים קצרים כאן, ושני תרגילים לכתוב ב-VS Code.</p>"
     },
     {
+     "t": "text",
+     "h": "🖥 הטרמינל של השיעור, כאן בתוכנה",
+     "html": "<p>באתר יש טרמינל אמיתי. בתוכנה יש pip של הקורס: הוא לא מוריד מהאינטרנט, אלא מתקין מתיקייה של חבילות שהגיעו עם התוכנה (pyfiglet ו-colorama). מה שהוא מדפיס דומה למה שיודפס בטרמינל אמיתי.</p><p>כאן כותבים שורת pip לבד בתא ומריצים, בדיוק כמו בטרמינל.</p>"
+    },
+    {
+     "t": "code",
+     "h": "קודם בלי התקנה",
+     "code": "import colorama\nprint(\"Hello, agent!\")"
+    },
+    {
+     "t": "code",
+     "h": "שגיאת כתיב בשם החבילה",
+     "code": "pip install colorma",
+     "after": "<p>אין חבילה בשם colorma. שגיאת כתיב אחת, ו-pip לא מוצא כלום.</p>"
+    },
+    {
+     "t": "code",
+     "h": "ההתקנה הנכונה",
+     "code": "pip install colorama"
+    },
+    {
+     "t": "code",
+     "h": "ועכשיו שוב",
+     "code": "import colorama\nprint(\"Hello, agent!\")",
+     "after": "<p>אחרי ההתקנה ה-import הצליח.</p>"
+    },
+    {
+     "t": "code",
+     "h": "מה מותקן?",
+     "code": "pip list"
+    },
+    {
+     "t": "code",
+     "h": "שני קבצים: helpers.py ו-main.py",
+     "code": "import helpers\nprint(\"C\")",
+     "files": {
+      "helpers.py": "print(\"A\")\nif __name__ == \"__main__\":\n    print(\"B\")\n"
+     },
+     "after": "<p>אפשר לשנות את helpers.py ולהריץ שוב. שימי לב: B לא הודפס.</p>"
+    },
+    {
+     "t": "code",
+     "h": "סדר החיפוש: קובץ בשם של מודול קיים",
+     "code": "import random\nprint(random.randint(1, 10))",
+     "files": {
+      "random.py": "# קובץ שלך שנקרא בטעות random.py\nprint(\"זה הקובץ שלי, לא המודול random!\")\n"
+     },
+     "after": "<p>פייתון מחפשת קודם בתיקייה שלך. היא מצאה את random.py שלך, ולכן אין בו randint. לכן לא קוראים לקובץ בשם של מודול קיים. (מחקי את הקובץ, כלומר שני את השם שלו, ותראי שזה עובד.)</p>"
+    },
+    {
      "t": "predict",
      "tag": "תרגיל 1",
      "q": "השלימי את הפקודה שמתקינה את החבילה pyfiglet: <span class='c'>pip ___ pyfiglet</span>. (כתבי רק את המילה החסרה)",
      "code": "pip ___ pyfiglet",
      "answer": "install",
-     "why": "pip install מתקינה חבילה מהאינטרנט. (בתוכנה הזו אין אינטרנט, אז בה זה לא יעבוד.)",
-     "nocheck": true
+     "why": "pip install מתקינה חבילה. נסי את זה בתא הבא.",
+     "fill": true
+    },
+    {
+     "t": "code",
+     "code": "pip install pyfiglet"
     },
     {
      "t": "predict",
      "tag": "תרגיל 2",
-     "q": "מה יודפס כשמריצים את main.py? כתבי את האותיות לפי הסדר, באותה שורה.",
-     "code": "# helpers.py\nprint(\"A\")\nif __name__ == \"__main__\":\n    print(\"B\")\n\n# main.py\nimport helpers\nprint(\"C\")",
-     "answer": "AC",
+     "q": "מה יודפס כשמריצים את main.py? כתבי את האותיות לפי הסדר, כל אחת בשורה.",
+     "code": "import helpers\nprint(\"C\")",
+     "answer": "A\nC",
      "why": "כשמייבאים את helpers, הקוד שלו רץ (A), אבל __name__ שלו הוא \"helpers\" ולא \"__main__\", ולכן B לא מודפס. אחר כך C.",
      "alt": [
-      "A C",
-      "A\nC"
+      "AC",
+      "A C"
      ],
-     "nocheck": true
+     "files": {
+      "helpers.py": "print(\"A\")\nif __name__ == \"__main__\":\n    print(\"B\")\n"
+     },
+     "main": "main.py"
     },
     {
-     "t": "tip",
-     "html": "🏠 <b>תרגילים 3 ו-4 (ב-VS Code, במחשב עם אינטרנט):</b> חקרי מודול מובנה (statistics, ‏calendar או textwrap) עם dir() ו-help(). ואתגר: התקיני pyfiglet והדפיסי את שמך ככתובת ענקית, מקובץ banner.py עם <span class='c'>if __name__ == \"__main__\":</span>."
+     "t": "write",
+     "tag": "תרגיל 3 · חוקרת מודולים",
+     "q": "בחרי מודול מובנה שלא למדנו, כמו statistics, ‏calendar או textwrap. הריצי עליו dir(), קראי help() על שני כלים, והשתמשי בהם בתוכנית קצרה.",
+     "start": "import statistics\n\nprint(dir(statistics))\n",
+     "solution": "import statistics\n\nprint(dir(statistics))\nhelp(statistics.mean)\nhelp(statistics.median)\nscores = [80, 95, 70, 88]\nprint(statistics.mean(scores), statistics.median(scores))\n",
+     "hint": "",
+     "codeHas": [
+      {
+       "re": "^import \\w+|^from \\w+ import",
+       "msg": "ייבאי מודול."
+      },
+      {
+       "re": "dir\\(",
+       "msg": "הריצי dir() על המודול."
+      },
+      {
+       "re": "help\\(",
+       "msg": "קראי help() על כלי."
+      }
+     ]
+    },
+    {
+     "t": "write",
+     "tag": "תרגיל 4 · אתגר · כתובת ענקית",
+     "q": "התקיני את pyfiglet (בתא שלמעלה), והדפיסי את שמך ככתובת ענקית עם pyfiglet.figlet_format(\"Dana\"). שימי את הקוד בקובץ נפרד banner.py, בפונקציה show(name), עם if __name__ == \"__main__\":, וייבאי אותו מ-main.py. הבדיקה מריצה את main.py.",
+     "start": "import banner\n\nbanner.show(\"Dana\")\n",
+     "tests": [
+      {
+       "label": "main.py מדפיס כתובת",
+       "has": [
+        "|"
+       ]
+      }
+     ],
+     "solution": "import banner\n\nbanner.show(\"Dana\")\n",
+     "hint": "ב-banner.py: import pyfiglet, ‏def show(name): print(pyfiglet.figlet_format(name)). ומתחת: if __name__ == \"__main__\": show(\"test\")",
+     "files": {
+      "banner.py": "import pyfiglet\n\n# כתבי כאן את הפונקציה show(name)\n"
+     },
+     "solutionFiles": {
+      "banner.py": "import pyfiglet\n\n\ndef show(name):\n    print(pyfiglet.figlet_format(name))\n\n\nif __name__ == \"__main__\":\n    show(\"test\")\n"
+     },
+     "main": "main.py"
     },
     {
      "t": "tip",
