@@ -5,20 +5,21 @@ window.COURSE_MAP = [
   { num: 3, title: "קבצים, תיקיות ונתונים בינאריים", desc: "נתיבים, קריאה וכתיבה של קבצים, os ו-shutil, קריאת בייטים, חיפוש חתימות (כמו ANDROID!) בתוך boot.img." },
   { num: 4, title: "הרצת פקודות מתוך קוד: adb, fastboot וסקריפטים", desc: "subprocess, בדיקת הצלחה, סקריפטים של bat, PowerShell ו-shell, איך בונים כלי בטוח שלא צורב על ריק." },
   { num: 5, title: "git בלי AI", desc: "ריפו, commit, push ו-pull, ענפים, לראות מה השתנה ולחזור אחורה. להבין מה ה-AI עושה בגיטהאב שלך." },
-  { num: 6, title: "איך בנויה אפליקציית אנדרואיד", desc: "בתוך APK: AndroidManifest, ‏resources.arsc, ‏res, ‏dex ו-smali, חתימה. למה ב-MT Manager יש כל סוג קובץ ומאיפה הוא בא." },
-  { num: 7, title: "איך בנויה מערכת אנדרואיד", desc: "שרשרת האתחול (preloader, ‏lk, ‏boot), מה יש ב-boot.img (kernel ו-ramdisk), init, ‏super ומחיצות דינמיות, sparse, ‏vbmeta ו-AVB, ‏SELinux, ‏build.prop, ‏Magisk." },
+  { num: 12, title: "סדנה: לכתוב סקריפטים לבד, מאפס", desc: "לפרק משימה לצעדים, חמש התבניות שחוזרות בכל קוד, טקסט, נתונים מורכבים, פונקציות משלך, וארבעה סקריפטים מלאים מתיאור במילים בלבד." },
   { num: 8, title: "בניית תוכנות למחשב", desc: "מבנה פרויקט, חלוקה לקבצים, כלי שורת פקודה, ובהמשך ממשק גרפי ואריזה ל-‎.exe." },
-  { num: 9, title: "בניית אפליקציית אנדרואיד", desc: "קריאת Kotlin ו-Java, מבנה פרויקט Gradle, Activity, הרשאות. איך לנהל את ה-AI כשהוא בונה לך אפליקציה." },
   { num: 10, title: "לנהל את ה-AI כמו מנהל פרויקט", desc: "איך לאפיין משימה, לבדוק קוד שה-AI כתב (צ'ק-ליסט), לשאול \"למה עשית ככה\", ומתי לא לסמוך עליו." },
-  { num: 11, title: "מכשירי Unisoc ונוקיה (FDL)", desc: "מה זה FDL, איך צריבה במעבדי Unisoc שונה מ-MediaTek, ומבנה הקושחה." }
+  { num: 6, title: "[העשרה] איך בנויה אפליקציית אנדרואיד", desc: "בתוך APK: AndroidManifest, ‏resources.arsc, ‏res, ‏dex ו-smali, חתימה. למה ב-MT Manager יש כל סוג קובץ ומאיפה הוא בא." },
+  { num: 7, title: "[העשרה] איך בנויה מערכת אנדרואיד", desc: "שרשרת האתחול (preloader, ‏lk, ‏boot), מה יש ב-boot.img (kernel ו-ramdisk), init, ‏super ומחיצות דינמיות, sparse, ‏vbmeta ו-AVB, ‏SELinux, ‏build.prop, ‏Magisk." },
+  { num: 9, title: "[העשרה] בניית אפליקציית אנדרואיד", desc: "קריאת Kotlin ו-Java, מבנה פרויקט Gradle, Activity, הרשאות. איך לנהל את ה-AI כשהוא בונה לך אפליקציה." },
+  { num: 11, title: "[העשרה] מכשירי Unisoc ונוקיה (FDL)", desc: "מה זה FDL, איך צריבה במעבדי Unisoc שונה מ-MediaTek, ומבנה הקושחה." }
 ];
 
 window.WEEK_PLAN = [
   { day: 1, title: "איך מחשב עובד + יסודות פייתון", units: [0, 1] },
-  { day: 2, title: "שגיאות + קבצים ובינארי", units: [2, 3] },
-  { day: 3, title: "adb מתוך קוד + git", units: [4, 5] },
-  { day: 4, title: "איך בנויה אפליקציה", units: [6] },
-  { day: 5, title: "איך בנויה מערכת אנדרואיד", units: [7] },
-  { day: 6, title: "בניית תוכנות ואפליקציות", units: [8, 9] },
-  { day: 7, title: "ניהול AI, ‏Unisoc, וחזרה על טעויות", units: [10, 11] }
+  { day: 2, title: "שגיאות + קבצים", units: [2, 3] },
+  { day: 3, title: "הרצת פקודות + git", units: [4, 5] },
+  { day: 4, title: "סדנה: לכתוב סקריפטים לבד", units: [12] },
+  { day: 5, title: "בניית תוכנות + ניהול AI", units: [8, 10] },
+  { day: 6, title: "העשרה: אפליקציה ומערכת אנדרואיד", units: [6, 7] },
+  { day: 7, title: "העשרה: אפליקציות, Unisoc, וחזרה על טעויות", units: [9, 11] }
 ];
