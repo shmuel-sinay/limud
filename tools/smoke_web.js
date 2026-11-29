@@ -14,7 +14,7 @@ const course = require(path.join(__dirname, '..', 'Limud', 'app', 'course.json')
   const lessons = {};
   const all = [];
   for (const u of course.units) for (const l of u.lessons) {
-    const ans = {}; l.steps.forEach((_, i) => ans[i] = true);
+    const ans = {}; l.steps.forEach((s, i) => ans[s.qid || i] = true);
     lessons[l.id] = { ans, pre: 'fail' };
     all.push(l.id);
   }

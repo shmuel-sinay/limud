@@ -235,6 +235,12 @@ class App:
             if isinstance(d, dict) and "lessons" in d: self.P.update(d)
         except Exception:
             pass
+        # the review list: {l, k} where k was a position, now the question id
+        for r in self.P.get("review") or []:
+            if str(r.get("k", "")).isdigit():
+                f = self.find(r["l"])
+                if f and int(r["k"]) < len(f[1]["steps"]) and f[1]["steps"][int(r["k"])].get("qid"):
+                    r["k"] = f[1]["steps"][int(r["k"])]["qid"]
 
     def save(self):
         try:
@@ -248,8 +254,27 @@ class App:
     def st(self, lid):
         L = self.P.setdefault("lessons", {})
         if lid not in L: L[lid] = {"done": False, "ans": {}, "pre": None}
-        L[lid].setdefault("ans", {})
-        return L[lid]
+        st = L[lid]
+        ans = st.setdefault("ans", {})
+        # old saves keyed answers by the step's position: move them to the question's permanent id
+        if any(k.isdigit() for k in ans):
+            f = self.find(lid)
+            if f:
+                steps = f[1]["steps"]
+                for k in [k for k in ans if k.isdigit()]:
+                    if int(k) < len(steps) and steps[int(k)].get("qid"):
+                        ans[steps[int(k)]["qid"]] = ans.pop(k)
+        return st
+
+    @staticmethod
+    def step_by_key(lesson, k):
+        k = str(k)
+        for s in lesson["steps"]:
+            if s.get("qid") == k:
+                return s
+        if k.isdigit() and int(k) < len(lesson["steps"]):
+            return lesson["steps"][int(k)]
+        return None
 
     def find(self, lid):
         for u in UNITS:
@@ -843,7 +868,7 @@ class App:
         def render():
             for ch in steps_frame.winfo_children(): ch.destroy()
             for i, s in enumerate(steps):
-                key = str(i)
+                key = s.get("qid") or str(i)
                 if s["t"] in ("text", "tip", "warn"):
                     c = self.card({"tip": ACCENT_SOFT, "warn": WARN_SOFT}.get(s["t"], PANEL), steps_frame)
                     if s.get("h"): self.label(c, s["h"], self.f_h, bg=c["bg"])
@@ -934,8 +959,8 @@ class App:
         for it in items:
             f = self.find(it["l"])
             if not f: continue
-            try: s = f[1]["steps"][int(it["k"])]
-            except (ValueError, IndexError): continue
+            s = self.step_by_key(f[1], it["k"])
+            if s is None: continue
 
             def ok_cb(ok, it=it):
                 if ok:

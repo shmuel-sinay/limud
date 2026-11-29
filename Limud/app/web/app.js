@@ -14,8 +14,19 @@
 
   function lessonState(id) {
     if (!P.lessons[id]) P.lessons[id] = { done: false, ans: {}, pre: null };
-    return P.lessons[id];
+    const st = P.lessons[id];
+    // old saves keyed answers by the step's position: move them to the question's permanent id
+    if (st.ans && Object.keys(st.ans).some(k => /^\d+$/.test(k))) {
+      const f = findLesson(id);
+      if (f) Object.keys(st.ans).forEach(k => { const s = f.l.steps[Number(k)]; if (/^\d+$/.test(k) && s && s.qid) { st.ans[s.qid] = st.ans[k]; delete st.ans[k]; } });
+    }
+    return st;
   }
+  // the review list too: {l, k} where k was a position, now the question id
+  function migrateReview() {
+    (P.review || []).forEach(r => { if (/^\d+$/.test(String(r.k))) { const f = findLesson(r.l); const s = f && f.l.steps[Number(r.k)]; if (s && s.qid) r.k = s.qid; } });
+  }
+  function stepByKey(l, k) { return l.steps.find(s => s.qid === k) || (/^\d+$/.test(String(k)) ? l.steps[Number(k)] : null); }
   function save() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
@@ -36,6 +47,7 @@
       try { const r = await fetch("/api/progress"); const j = await r.json(); if (j && j.lessons) local = j; } catch (e) {}
     }
     if (local && local.lessons) P = Object.assign(P, local);
+    migrateReview();
     applyFont();
   }
   function setStatus(on, txt) {
@@ -512,9 +524,10 @@ function writeWidget(step, opts) {
   // onEnd() returns the card shown after the last step.
   function mountSteps(body, id, steps, st, bar, onEnd) {
     const quizIdx = steps.map((s, i) => QUIZ.has(s.t) ? i : -1).filter(i => i >= 0);
+    const keyOf = i => steps[i].qid || String(i);
     function updateBar() {
       if (!bar) return;
-      const answered = quizIdx.filter(i => st.ans[i]).length;
+      const answered = quizIdx.filter(i => st.ans[keyOf(i)]).length;
       $("i", bar).style.width = (quizIdx.length ? Math.round(100 * answered / quizIdx.length) : 100) + "%";
     }
     function renderUpTo() {
@@ -522,13 +535,13 @@ function writeWidget(step, opts) {
       for (let i = 0; i < steps.length; i++) {
         const s = steps[i];
         body.appendChild(stepWidget(s, i));
-        if (QUIZ.has(s.t) && !st.ans[i]) { updateBar(); return; }
+        if (QUIZ.has(s.t) && !st.ans[keyOf(i)]) { updateBar(); return; }
       }
       updateBar();
       body.appendChild(onEnd());
     }
     function stepWidget(s, i) {
-      const key = String(i);
+      const key = keyOf(i);
       if (s.t === "text") { const c = el("div", "card"); if (s.h) c.appendChild(el("h3", "", s.h)); c.appendChild(el("div", "", s.html)); return c; }
       if (s.t === "tip") return el("div", "card tip", s.html);
       if (s.t === "warn") return el("div", "card warnbox", s.html);
@@ -536,13 +549,13 @@ function writeWidget(step, opts) {
       const onDone = (ok) => {
         if (!ok) addReview(id, key);
         if (ok || s.t !== "mc") {
-          if (!st.ans[i]) { st.ans[i] = true; save(); setTimeout(() => { const y = window.scrollY; renderUpTo(); window.scrollTo(0, y); }, ok ? 700 : 1200); }
+          if (!st.ans[key]) { st.ans[key] = true; save(); setTimeout(() => { const y = window.scrollY; renderUpTo(); window.scrollTo(0, y); }, ok ? 700 : 1200); }
         }
         if (!ok && s.t === "mc") save();
       };
-      if (s.t === "mc") return mcWidget(s, { answered: !!st.ans[i], onDone });
-      if (s.t === "predict") return predictWidget(s, { answered: !!st.ans[i], onDone, onWrong: () => { addReview(id, key); save(); } });
-      if (s.t === "write") return writeWidget(s, { answered: !!st.ans[i], onDone, tag: s.tag ? "תרגיל כתיבה · " + s.tag : undefined });
+      if (s.t === "mc") return mcWidget(s, { answered: !!st.ans[key], onDone });
+      if (s.t === "predict") return predictWidget(s, { answered: !!st.ans[key], onDone, onWrong: () => { addReview(id, key); save(); } });
+      if (s.t === "write") return writeWidget(s, { answered: !!st.ans[key], onDone, tag: s.tag ? "תרגיל כתיבה · " + s.tag : undefined });
       return el("div", "card", "?");
     }
     renderUpTo();
@@ -612,7 +625,7 @@ function writeWidget(step, opts) {
     if (!list.length) { main.appendChild(el("div", "card done-card", "<h3>אין כרגע מה לחזור עליו 👍</h3>")); return; }
     list.forEach(r => {
       const f = findLesson(r.l); if (!f) return;
-      const s = f.l.steps[Number(r.k)]; if (!s) return;
+      const s = stepByKey(f.l, r.k); if (!s) return;
       main.appendChild(el("div", "small", "משיעור: " + esc(f.l.title)));
       const onDone = ok => { if (ok) { removeReview(r.l, r.k); save(); renderSide("review"); } };
       if (s.t === "mc") main.appendChild(mcWidget(s, { onDone, tag: "חזרה" }));

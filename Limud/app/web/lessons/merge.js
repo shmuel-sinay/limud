@@ -26,10 +26,20 @@
     s.why = head + ": " + rest + (s.why ? " " + s.why : "");
     s._trimmed = true;
   }
+  // A permanent id for every question (from its content), so saved answers don't depend on the step's position.
+  function fnv(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+  function giveIds(l) {
+    var seen = {};
+    l.steps.forEach(function (s) {
+      if (s.qid || ["mc", "predict", "write"].indexOf(s.t) < 0) return;
+      var base = "q" + fnv([s.t, s.tag || "", s.q || "", s.code || "", s.start || "", s.answer || "", (s.opts || []).join("|")].join("\u0001"));
+      var id = base, n = 2;
+      while (seen[id]) id = base + "_" + n++;
+      seen[id] = true; s.qid = id;
+    });
+  }
   (window.UNITS || []).forEach(function (u) {
     u.lessons.forEach(function (l) {
-      (l.pre || []).forEach(trimGiveaway);
-      l.steps.forEach(trimGiveaway);
       if (M[l.id]) l.mashal = M[l.id];
       if (CB[l.id]) l.extra = CB[l.id];
       if (P[l.id] && !l._practiceMerged) {
@@ -48,6 +58,9 @@
         l.steps = l.steps.concat(PC[l.id]);
         l._practiceCMerged = true;
       }
+      (l.pre || []).forEach(trimGiveaway);
+      l.steps.forEach(trimGiveaway);
+      giveIds(l);
     });
   });
 })();

@@ -35,7 +35,7 @@ def main():
         st = app.st(l["id"])
         saved = dict(st)
         st["pre"] = "fail"
-        st["ans"] = {str(i): True for i in range(len(l["steps"]))}  # show every step
+        st["ans"] = {(x.get("qid") or str(i)): True for i, x in enumerate(l["steps"])}  # show every step
         try:
             app.show_lesson(l["id"])
             root.update()
