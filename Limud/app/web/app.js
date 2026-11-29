@@ -463,6 +463,19 @@
     h += "<p>הושלמו <b>" + doneN + "</b> מתוך <b>" + all.length + "</b> שיעורים זמינים.</p>";
     const next = all.find(x => !lessonState(x.l.id).done);
     if (next) h += "<div class='card tip'><h3>להמשיך מאיפה שעצרת</h3><p>" + esc(next.l.title) + "</p><a class='btn pri' href='#/l/" + next.l.id + "' style='text-decoration:none;display:inline-block'>המשך ←</a></div>";
+    const core = (window.CORE_UNITS || []);
+    const coreLessons = UNITS.filter(u => core.includes(u.num)).flatMap(u => u.lessons);
+    const coreDone = coreLessons.filter(l => lessonState(l.id).done).length;
+    if (coreLessons.length && coreDone === coreLessons.length) {
+      const d = new Date();
+      h += "<div class='card' style='text-align:center;border:3px double #b8962e;background:#fffaf0;padding:28px'>" +
+        "<div style='font-size:15px;color:#8a6d1d'>🏅 תעודת סיום</div>" +
+        "<h1 style='margin:10px 0'>" + esc(P.name || "הלומד") + "</h1>" +
+        "<p style='font-size:18px'>סיים בהצלחה את כל " + coreLessons.length + " שיעורי הליבה בקורס <b>תכנות מאפס</b>,<br>כולל סדנת כתיבת סקריפטים לבד וחדר הבריחה.</p>" +
+        "<p class='small'>" + d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear() + " · " + points() + " נקודות</p></div>";
+    } else if (coreLessons.length) {
+      h += "<div class='card'><h3>🏅 בדרך לתעודה</h3><p>" + coreDone + " מתוך " + coreLessons.length + " שיעורי ליבה הושלמו. כשתסיים את כולם, תופיע כאן תעודת סיום עם השם שלך" + (P.name ? "" : " (את השם מכניסים בהגדרות)") + ".</p></div>";
+    }
     if (window.WEEK_PLAN) {
       h += "<h2>תוכנית לשבוע</h2><div class='card'><table class='t'><tr><th>יום</th><th>נושא</th><th>התקדמות</th></tr>";
       window.WEEK_PLAN.forEach(d => {
@@ -546,6 +559,10 @@
       b.disabled = false;
     };
     c1.append(b, o); main.appendChild(c1);
+    const cn = el("div", "card"); cn.innerHTML = "<h3>השם שלך (לתעודה)</h3>";
+    const nameIn = el("input", "search"); nameIn.value = P.name || ""; nameIn.placeholder = "השם שיופיע על התעודה";
+    nameIn.oninput = () => { P.name = nameIn.value; save(); };
+    cn.appendChild(nameIn); main.appendChild(cn);
     const c2 = el("div", "card"); c2.innerHTML = "<h3>גודל טקסט</h3>";
     const r = el("div", "row");
     [15, 17, 19, 21].forEach(n => { const x = el("button", "btn" + ((P.fs || 17) === n ? " pri" : ""), n === 15 ? "קטן" : n === 17 ? "רגיל" : n === 19 ? "גדול" : "גדול מאוד"); x.onclick = () => { P.fs = n; applyFont(); save(); renderSettings(); }; r.appendChild(x); });

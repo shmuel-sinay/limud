@@ -777,6 +777,21 @@ class App:
         if nxt:
             c = self.card(ACCENT_SOFT); self.label(c, "להמשיך מאיפה שעצרת: " + nxt["title"], self.f_h, bg=ACCENT_SOFT)
             self.button(self.row(c, ACCENT_SOFT), "המשך ←", lambda: self.show_lesson(nxt["id"]), True)
+        core = COURSE.get("core") or []
+        core_ls = [l for u in UNITS if u["num"] in core for l in u["lessons"]]
+        core_dn = sum(1 for l in core_ls if self.st(l["id"])["done"])
+        if core_ls and core_dn == len(core_ls):
+            import datetime
+            gold = "#fffaf0"
+            cert = tk.Frame(self.body, bg=gold, highlightbackground="#b8962e", highlightthickness=3, padx=20, pady=18)
+            cert.pack(fill="x", padx=24, pady=10)
+            tk.Label(cert, text="🏅 תעודת סיום", font=self.f_body, fg="#8a6d1d", bg=gold).pack()
+            tk.Label(cert, text=self.P.get("name") or "הלומד", font=("Segoe UI", self.fs + 14, "bold"), fg=INK, bg=gold).pack(pady=6)
+            tk.Label(cert, text=bidi("סיים בהצלחה את כל %d שיעורי הליבה בקורס \"תכנות מאפס\",\nכולל סדנת כתיבת סקריפטים לבד וחדר הבריחה." % len(core_ls)), font=self.f_body, bg=gold, justify="center").pack()
+            tk.Label(cert, text="%s · %d נקודות" % (datetime.date.today().strftime("%d/%m/%Y"), self.points()), font=self.f_small, fg=MUTED, bg=gold).pack(pady=(6, 0))
+        elif core_ls:
+            c = self.card(); self.label(c, "🏅 בדרך לתעודה", self.f_h)
+            self.label(c, "%d מתוך %d שיעורי ליבה הושלמו. כשתסיים את כולם, תופיע כאן תעודת סיום עם השם שלך%s." % (core_dn, len(core_ls), "" if self.P.get("name") else " (את השם מכניסים בהגדרות)"))
         if COURSE.get("week"):
             c = self.card(); self.label(c, "תוכנית לשבוע", self.f_h)
             for d in COURSE["week"]:
@@ -859,6 +874,9 @@ class App:
             except Exception as e: r = {"msg": "ההתקנה נכשלה: %s" % e}
             res.configure(text=r.get("msg", ""))
         self.button(self.row(c), "התקן פייתון במחשב", inst, True)
+        c = self.card(); self.label(c, "השם שלך (לתעודה)", self.f_h)
+        name_in = tk.Entry(c, font=self.f_body, justify="right"); name_in.insert(0, self.P.get("name", "")); name_in.pack(fill="x", pady=4)
+        name_in.bind("<KeyRelease>", lambda e: (self.P.update(name=name_in.get()), self.save()))
         c = self.card(); self.label(c, "גודל טקסט (ייכנס לתוקף בפתיחה הבאה)", self.f_h); r = self.row(c)
         for n, name in [(15, "קטן"), (17, "רגיל"), (19, "גדול"), (21, "גדול מאוד")]:
             self.button(r, name + (" ✓" if self.P.get("fs", 17) == n else ""), lambda n=n: (self.P.update(fs=n), self.save(), self.show_settings()))
