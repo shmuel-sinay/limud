@@ -446,6 +446,15 @@
     h += "<p>הושלמו <b>" + doneN + "</b> מתוך <b>" + all.length + "</b> שיעורים זמינים.</p>";
     const next = all.find(x => !lessonState(x.l.id).done);
     if (next) h += "<div class='card tip'><h3>להמשיך מאיפה שעצרת</h3><p>" + esc(next.l.title) + "</p><a class='btn pri' href='#/l/" + next.l.id + "' style='text-decoration:none;display:inline-block'>המשך ←</a></div>";
+    if (window.WEEK_PLAN) {
+      h += "<h2>תוכנית לשבוע</h2><div class='card'><table class='t'><tr><th>יום</th><th>נושא</th><th>התקדמות</th></tr>";
+      window.WEEK_PLAN.forEach(d => {
+        const ls = UNITS.filter(u => d.units.includes(u.num)).flatMap(u => u.lessons);
+        const dn = ls.filter(l => lessonState(l.id).done).length;
+        h += "<tr><td>" + d.day + "</td><td>" + esc(d.title) + " <span class='small'>(יחידות " + d.units.join(", ") + ")</span></td><td>" + (dn === ls.length && ls.length ? "✓ " : "") + dn + "/" + ls.length + "</td></tr>";
+      });
+      h += "</table><p class='small'>בערך 8 שיעורים ביום. אם אין זמן, עדיף פחות ולא לדלג: כל יחידה נשענת על הקודמות.</p></div>";
+    }
     h += "<h2>היחידות</h2>";
     MAP.forEach(m => {
       const u = UNITS.find(x => x.num === m.num);
