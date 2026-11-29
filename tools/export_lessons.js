@@ -1,5 +1,5 @@
 // Exports the lessons (written as JS for the browser version) to course.json
-// for the desktop (tkinter) version. Run after every lesson change:
+// for the self-check (Limud/app/selftest/check_lessons.py). Run after every lesson change:
 //   node tools/export_lessons.js
 const fs = require("fs");
 const path = require("path");

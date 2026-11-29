@@ -2,7 +2,7 @@
 """
 Smart feedback: looks at the learner's code, the error (if any), and the
 expected output, and explains in simple Hebrew what went wrong and where.
-Pure functions, no tkinter, so both the desktop and the web server use it.
+Pure functions, used by the server (the advice field of /api/run and /api/check).
 """
 import difflib
 import keyword

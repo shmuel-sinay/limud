@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Checks a write exercise against its test cases. One place for this logic,
-used by the browser version (POST /api/check), the window version (desktop.py)
-and the course self-check (selftest/check_lessons.py).
+used by the app (POST /api/check) and the course self-check (selftest/check_lessons.py).
 
 A test case can have:
   stdin            what the program gets as input (the input() prompt is not counted as output)
